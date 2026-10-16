@@ -569,12 +569,10 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <button class="think-toggle" id="search-toggle" title="網路搜尋">🔍</button>
       <select class="hdr-select" id="chat-model">
         <optgroup label="Claude">
-          <option value="claude-sonnet-5-5::low">Sonnet 5.5（低）</option>
-          <option value="claude-sonnet-5-5::medium" selected>Sonnet 5.5（中）</option>
-          <option value="claude-sonnet-5-5::off">Sonnet 5.5（不思考）</option>
+          <option value="claude-haiku-5-5">Haiku 5.5</option>
+          <option value="claude-sonnet-5-5" selected>Sonnet 5.5</option>
           <option value="claude-opus-4-6">Opus 4.6</option>
-          <option value="claude-opus-5-5::low">Opus 5.5（低）</option>
-          <option value="claude-opus-5-5::medium">Opus 5.5（中）</option>
+          <option value="claude-opus-5-5">Opus 5.5</option>
         </optgroup>
         <optgroup label="DeepSeek">
           <option value="deepseek-v4-pro">DS V4 Pro</option>
@@ -610,12 +608,10 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <button class="think-toggle" id="msg-search-toggle" title="網路搜尋">🔍</button>
       <select class="hdr-select" id="msg-model-select">
         <optgroup label="Claude">
-          <option value="claude-sonnet-5-5::low">Sonnet 5.5（低）</option>
-          <option value="claude-sonnet-5-5::medium" selected>Sonnet 5.5（中）</option>
-          <option value="claude-sonnet-5-5::off">Sonnet 5.5（不思考）</option>
+          <option value="claude-haiku-5-5">Haiku 5.5</option>
+          <option value="claude-sonnet-5-5" selected>Sonnet 5.5</option>
           <option value="claude-opus-4-6">Opus 4.6</option>
-          <option value="claude-opus-5-5::low">Opus 5.5（低）</option>
-          <option value="claude-opus-5-5::medium">Opus 5.5（中）</option>
+          <option value="claude-opus-5-5">Opus 5.5</option>
         </optgroup>
         <optgroup label="DeepSeek">
           <option value="deepseek-v4-pro">DS V4 Pro</option>
@@ -961,6 +957,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <textarea class="ftextarea" id="set-new-doc-content" style="min-height:72px" placeholder="貼入文字內容…"></textarea>
     </div>
     <div class="sh-sec">思考強度（effort）</div>
+    <div style="font-size:11px;color:var(--text-dim);margin-top:6px;line-height:1.5">套用在 Haiku 5.5、Sonnet 5.5、Opus 5.5 和 Opus 4.6（開著 💭 時）。5.5 系列的思考關不掉，只能靠這裡調深淺。</div>
     <select class="finput" id="set-effort" style="margin-top:8px">
       <option value="low">低 — 最省，幾乎不思考</option>
       <option value="medium" selected>中 — 平衡（建議）</option>
@@ -1203,7 +1200,7 @@ let periodInject = false, periodData = { entries: [], cycleLength: 28 };
 let locInject = false, usageInject = false;
 let proactiveConvIds = [], proactiveState = { lastCheckDate: '', dailyCounts: {} }, proactiveTimer = null;
 let notifications = [], notifEnabled = false, notifLeadMin = 10, notifCheckTimer = null, notifiedIds = new Set();
-let instTextMsg = '', msgHistory = [], msgArchives = [], msgPendingFiles = [], proactiveMsgEnabled = false, msgModel = 'claude-sonnet-5-5::medium', proactiveHours = 3, proactiveMaxDaily = 3, proactiveStartHour = 9, proactiveEndHour = 21;
+let instTextMsg = '', msgHistory = [], msgArchives = [], msgPendingFiles = [], proactiveMsgEnabled = false, msgModel = 'claude-sonnet-5-5', proactiveHours = 3, proactiveMaxDaily = 3, proactiveStartHour = 9, proactiveEndHour = 21;
 const NOTIF_VIEW_ID = '__notifications__';
 
 let compressThreshold = 80; // 累積到幾則觸發壓縮，可在設定調整（用量追蹤失效時的防呆保底，門檻拉高很多）
@@ -1216,27 +1213,24 @@ function currentConv() { return conversations.find(c => c.id === currentConvId);
 function isDeepSeek(model) { return model.startsWith('deepseek-'); }
 function isDeepSeekVision(model) { return model === 'deepseek-v4-flash-vision-exp'; }
 function isOpenAI(model) { return model.startsWith('gpt-') || model.startsWith('o1') || model.startsWith('o3'); }
-// Opus 5.5 在選單裡固定拆成「低」「中」兩個項目，value 用 "claude-opus-5-5::low" / "::medium" 編碼，
-// 真正打 API 時要拆開：model 只送 "::" 前面的真實模型 id，effort 直接用後面固定的字串，
-// 不受畫面上的思考開關或 Settings 裡的 effort 選單影響（Opus 5.5 本來就不能關閉思考）。
-function hasFixedEffort(model) { return model.startsWith('claude-opus-5-5::') || model.startsWith('claude-sonnet-5-5::'); }
-const DEFAULT_MODEL = 'claude-sonnet-5-5::medium';
-// 選單已經拿掉的舊模型（Sonnet 4.6、Haiku 4.5、Opus 5），舊對話/設定裡存的值統一換成現有選項，避免選單變空白
+// 5.5 系列（Haiku / Sonnet / Opus）：思考固定開啟（adaptive），強度統一讀「設定 → 思考強度」(effortLevel)，
+// 模型選單裡每個模型只有一個項目。
+function hasFixedEffort(model) { return /^claude-(haiku|sonnet|opus)-5-5/.test(model); }
+const DEFAULT_MODEL = 'claude-sonnet-5-5';
+// 選單已經拿掉的舊模型 / 舊的低中拆分項目，舊對話與設定裡存的值統一換成現有選項，避免選單變空白
 function migrateModelId(m) {
   if (!m) return DEFAULT_MODEL;
-  if (m === 'claude-sonnet-4-6') return 'claude-sonnet-5-5::medium';
-  if (m === 'claude-haiku-4-5-20251001') return 'claude-sonnet-5-5::low';
-  if (m === 'claude-opus-5') return 'claude-opus-5-5::medium';
+  if (m === 'claude-sonnet-4-6') return 'claude-sonnet-5-5';
+  if (m === 'claude-haiku-4-5-20251001') return 'claude-haiku-5-5';
+  if (m === 'claude-opus-5') return 'claude-opus-5-5';
+  const mm = m.match(/^(claude-(?:haiku|sonnet|opus)-5-5)::/);
+  if (mm) return mm[1]; // 舊的 ::low / ::medium / ::off 一律去掉後綴，強度改由設定頁決定
   return m;
 }
 function resolveApiModel(model) { const i = model.indexOf('::'); return i === -1 ? model : model.slice(0, i); }
-function resolveEffortOverride(model) { const i = model.indexOf('::'); return i === -1 ? null : model.slice(i + 2); }
-// "::off" 代表「不思考」預設檔：送 thinking:{type:'disabled'}，不帶 effort。其餘（low/medium）維持 adaptive + output_config.effort。
-function isThinkingOffPreset(model) { return resolveEffortOverride(model) === 'off'; }
 function applyFixedEffort(body, model) {
-  const e = resolveEffortOverride(model);
-  if (e === 'off') { body.thinking = { type: 'disabled' }; }
-  else { body.thinking = { type: 'adaptive' }; body.output_config = { effort: e }; }
+  body.thinking = { type: 'adaptive' };
+  body.output_config = { effort: effortLevel };
 }
 function getKey(model) {
   if (isDeepSeek(model)) return dsKey;
@@ -1280,7 +1274,7 @@ async function idbSet(key, value) {
 
 // ── Load（含舊版 localStorage 資料自動搬遷）──
 async function loadState() {
-  let globalSavedModel = 'claude-sonnet-5-5::medium';
+  let globalSavedModel = 'claude-sonnet-5-5';
   try {
     let s = await idbGet(SK);
     if (!s) {
@@ -1638,7 +1632,7 @@ document.getElementById('search-toggle').addEventListener('click', () => {
 });
 document.getElementById('think-toggle').addEventListener('click', () => {
   const model = document.getElementById('chat-model').value;
-  if (hasFixedEffort(model)) { alert(isThinkingOffPreset(model) ? '這個選項固定不思考，不需要另外切換。' : '5.5 系列在這個 app 裡思考固定開啟，效果強度已經由選單裡的「低／中」版本決定，不需要另外切換。'); return; }
+  if (hasFixedEffort(model)) { alert('5.5 系列在這個 app 裡思考固定開啟，強度請到「設定 → 思考強度」調整。'); return; }
   if (!thinkingEnabled && (model==='claude-haiku-4-5-20251001' || isOpenAI(model))) {
     alert(isOpenAI(model) ? 'OpenAI 模型不支援延伸思考。' : '延伸思考不支援 Haiku，請先切換模型。'); return;
   }
@@ -1647,8 +1641,8 @@ document.getElementById('think-toggle').addEventListener('click', () => {
 document.getElementById('chat-model').addEventListener('change', () => {
   const model = document.getElementById('chat-model').value;
   if (hasFixedEffort(model)) {
-    // Opus 5.5 一律開著思考，圖示跟著顯示成「開」，效果強度已經固定在選單版本裡
-    thinkingEnabled = !isThinkingOffPreset(model); updateThinkBtn();
+    // 5.5 系列一律開著思考，圖示跟著顯示成「開」，強度由設定頁的思考強度決定
+    thinkingEnabled = true; updateThinkBtn();
   } else if (thinkingEnabled && (model==='claude-haiku-4-5-20251001' || isOpenAI(model))) {
     thinkingEnabled=false; updateThinkBtn();
     alert(isOpenAI(model) ? '已自動關閉延伸思考（OpenAI 不支援）' : '已自動關閉延伸思考（Haiku 不支援）');
@@ -3357,11 +3351,11 @@ async function regenerateAssistantMsg() {
       body = { model: resolveApiModel(model), max_tokens: (thinkingEnabled || hasFixedEffort(model)) ? 16000 : 2048, stream: true };
       if (sys) body.system = [{ type:'text', text:sys, cache_control:{ type:'ephemeral', ttl:'1h' } }];
       if (hasFixedEffort(model)) {
-        // Opus 5.5 不能關閉思考，效果強度固定用選單裡編碼的低/中，不受思考開關或 Settings 的 effort 設定影響
+        // 5.5 系列思考固定開啟，強度讀設定頁的思考強度
         applyFixedEffort(body, model);
       } else if (thinkingEnabled) {
         if (model === 'claude-haiku-4-5-20251001') { body.thinking = { type:'enabled', budget_tokens:10000 }; }
-        else { body.thinking = { type:'adaptive' }; body.effort = effortLevel; }
+        else { body.thinking = { type:'adaptive' }; body.output_config = { effort: effortLevel }; }
       } else if (model !== 'claude-haiku-4-5-20251001') {
         body.thinking = { type: 'disabled' };
       }
@@ -3588,7 +3582,7 @@ async function sendMsg() {
         applyFixedEffort(body, model);
       } else if (thinkingEnabled) {
         if (model === 'claude-haiku-4-5-20251001') { body.thinking = { type:'enabled', budget_tokens:10000 }; }
-        else { body.thinking = { type:'adaptive' }; body.effort = effortLevel; }
+        else { body.thinking = { type:'adaptive' }; body.output_config = { effort: effortLevel }; }
       } else if (model !== 'claude-haiku-4-5-20251001') {
         body.thinking = { type: 'disabled' };
       }
@@ -3833,7 +3827,7 @@ setTimeout(() => {
       msgModel = e.target.value;
       // 檢查思考/搜尋相容性
       if (hasFixedEffort(msgModel)) {
-        thinkingEnabled = !isThinkingOffPreset(msgModel); updateThinkBtn(); updateMsgThinkBtn();
+        thinkingEnabled = true; updateThinkBtn(); updateMsgThinkBtn();
       } else if (thinkingEnabled && (msgModel==='claude-haiku-4-5-20251001' || isOpenAI(msgModel))) {
         thinkingEnabled=false; updateThinkBtn(); updateMsgThinkBtn();
         alert(isOpenAI(msgModel) ? '已自動關閉延伸思考（OpenAI 不支援）' : '已自動關閉延伸思考（Haiku 不支援）');
@@ -3844,7 +3838,7 @@ setTimeout(() => {
   if (msgThinkBtn) {
     msgThinkBtn.addEventListener('click', () => {
       const model = msgModel;
-      if (hasFixedEffort(model)) { alert(isThinkingOffPreset(model) ? '這個選項固定不思考，不需要另外切換。' : '5.5 系列在這個 app 裡思考固定開啟，效果強度已經由選單裡的「低／中」版本決定，不需要另外切換。'); return; }
+      if (hasFixedEffort(model)) { alert('5.5 系列在這個 app 裡思考固定開啟，強度請到「設定 → 思考強度」調整。'); return; }
       if (!thinkingEnabled && (model==='claude-haiku-4-5-20251001' || isOpenAI(model))) {
         alert(isOpenAI(model) ? 'OpenAI 模型不支援延伸思考。' : '延伸思考不支援 Haiku。'); return;
       }
@@ -4632,7 +4626,7 @@ async function send() {
         applyFixedEffort(body, model);
       } else if (thinkingEnabled) {
         if (model === 'claude-haiku-4-5-20251001') { body.thinking = { type:'enabled', budget_tokens:10000 }; }
-        else { body.thinking = { type:'adaptive' }; body.effort = effortLevel; }
+        else { body.thinking = { type:'adaptive' }; body.output_config = { effort: effortLevel }; }
       } else if (model !== 'claude-haiku-4-5-20251001') {
         body.thinking = { type: 'disabled' };
       }
@@ -4892,7 +4886,7 @@ async function regenerateFrom(historyIdx) {
         applyFixedEffort(body, model);
       } else if (thinkingEnabled) {
         if (model === 'claude-haiku-4-5-20251001') { body.thinking={type:'enabled',budget_tokens:10000}; }
-        else { body.thinking={type:'adaptive'}; body.effort=effortLevel; }
+        else { body.thinking={type:'adaptive'}; body.output_config={effort:effortLevel}; }
       } else if (model !== 'claude-haiku-4-5-20251001') {
         body.thinking={type:'disabled'};
       }
