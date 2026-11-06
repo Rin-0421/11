@@ -4383,9 +4383,13 @@ async function maybeCompress() {
   const modal = document.getElementById('summary-modal');
   const sel = document.getElementById('summary-model-select');
   sel.innerHTML = '';
-  if (dsKey) sel.add(new Option('DS V4 Pro（推薦）', 'ds-pro'));
-  if (apiKey) { sel.add(new Option('Haiku 4.5', 'haiku')); sel.add(new Option('Sonnet 4.6', 'sonnet')); }
-  if (oaiKey) sel.add(new Option('GPT-4o 5月版', 'gpt4o'));
+  // 選項直接從主畫面的模型選單（#chat-model）讀，之後新增/移除模型這裡會自動跟著變，不用另外維護。
+  // 沒填對應金鑰的模型不列出；DS V4 Pro 維持標示「推薦」並排在最前面。
+  const _menuOpts = [...document.querySelectorAll('#chat-model option')].map(o => ({ id: o.value, label: o.textContent.trim() }));
+  const _isDS = id => id.startsWith('deepseek-');
+  const _usable = _menuOpts.filter(o => _isDS(o.id) ? !!dsKey : !!apiKey);
+  _usable.sort((a, b) => (b.id === 'deepseek-v4-pro') - (a.id === 'deepseek-v4-pro'));
+  _usable.forEach(o => sel.add(new Option(o.id === 'deepseek-v4-pro' ? o.label + '（推薦）' : o.label, o.id)));
   if (!sel.options.length) { console.error('no key available for compression'); return; }
 
   // 顯示步驟一（選模型）
@@ -4403,12 +4407,12 @@ async function maybeCompress() {
 
     try {
       let res, summary = '', modelLabel = chosen, incomplete = false;
-      if (chosen === 'ds-pro') {
-        modelLabel = 'DeepSeek Pro';
+      modelLabel = sel.options[sel.selectedIndex].text.replace('（推薦）', '');
+      if (chosen.startsWith('deepseek-')) {
         res = await fetch('https://api.deepseek.com/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dsKey}` },
-          body: JSON.stringify({ model: 'deepseek-v4-pro', max_tokens: 4096, thinking: { type: 'disabled' }, ...(dsTemperature !== null ? { temperature: dsTemperature } : {}), messages: [
+          body: JSON.stringify({ model: chosen, max_tokens: 4096, thinking: { type: 'disabled' }, ...(dsTemperature !== null ? { temperature: dsTemperature } : {}), messages: [
             { role: 'system', content: COMPRESS_PROMPT },
             ...summaryHistory,
             { role: 'user', content: '請將以上對話整理成摘要。' }
@@ -4417,15 +4421,17 @@ async function maybeCompress() {
         const d = await res.json(); summary = d.choices?.[0]?.message?.content || '';
         // 摘要沒有正常結束（例如被截斷）就算失敗，不要把殘缺的摘要存進帳本
         if (summary && d.choices?.[0]?.finish_reason && d.choices[0].finish_reason !== 'stop') incomplete = true;
-      } else if (chosen === 'haiku' || chosen === 'sonnet') {
-        const m = chosen === 'haiku' ? 'claude-haiku-4-5-20251001' : 'claude-sonnet-4-6';
-        modelLabel = chosen === 'haiku' ? 'Haiku 4.5' : 'Sonnet 4.6';
+      } else if (chosen.startsWith('claude-')) {
+        const m = resolveApiModel(chosen);
+        const reqBody = { model: m, max_tokens: 4096, system: COMPRESS_PROMPT, messages: [...summaryHistory, { role: 'user', content: '請將以上對話整理成摘要。' }] };
+        // 5.5 系列思考固定開啟，思考也算在 max_tokens 裡，所以加大上限並壓到最低強度，避免摘要被思考吃光而截斷
+        if (hasFixedEffort(m)) { reqBody.max_tokens = 16000; reqBody.thinking = { type: 'adaptive' }; reqBody.output_config = { effort: 'low' }; }
         res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: m, max_tokens: 4096, system: COMPRESS_PROMPT, messages: [...summaryHistory, { role: 'user', content: '請將以上對話整理成摘要。' }] })
+          body: JSON.stringify(reqBody)
         });
-        const d = await res.json(); summary = d.content?.[0]?.text || '';
+        const d = await res.json(); summary = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
         if (summary && d.stop_reason && d.stop_reason !== 'end_turn') incomplete = true;
       } else if (chosen === 'gpt4o') {
         modelLabel = 'GPT-4o';
