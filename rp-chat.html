@@ -570,6 +570,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <select class="hdr-select" id="chat-model">
         <optgroup label="Claude">
           <option value="claude-haiku-5-5">Haiku 5.5</option>
+          <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
           <option value="claude-sonnet-5-5" selected>Sonnet 5.5</option>
           <option value="claude-opus-4-6">Opus 4.6</option>
           <option value="claude-opus-5-5">Opus 5.5</option>
@@ -609,6 +610,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <select class="hdr-select" id="msg-model-select">
         <optgroup label="Claude">
           <option value="claude-haiku-5-5">Haiku 5.5</option>
+          <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
           <option value="claude-sonnet-5-5" selected>Sonnet 5.5</option>
           <option value="claude-opus-4-6">Opus 4.6</option>
           <option value="claude-opus-5-5">Opus 5.5</option>
@@ -725,7 +727,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <label class="lbl">DeepSeek 溫度（選填，0~2，留空用 DS 自己的預設值；只有思考關閉時才會生效）</label>
       <input class="finput" type="number" id="pg-ds-temp" min="0" max="2" step="0.1" placeholder="留空 = 用預設值">
       <div style="font-size:11px;margin-top:8px;padding:8px;border-radius:8px;background:var(--surface2)">
-        上次 Gemini 搜尋結果：<span id="pg-gemini-diag" style="font-weight:600">（還沒呼叫過）</span>
+        上次搜尋結果（DS 搜尋）：<span id="pg-gemini-diag" style="font-weight:600">（還沒呼叫過）</span>
       </div>
       <div style="font-size:11px;margin-top:8px;padding:8px;border-radius:8px;background:var(--surface2)">
         上次 DS Vision 看圖結果：<span id="pg-dsvision-diag" style="font-weight:600">（還沒呼叫過）</span>
@@ -1221,7 +1223,6 @@ const DEFAULT_MODEL = 'claude-sonnet-5-5';
 function migrateModelId(m) {
   if (!m) return DEFAULT_MODEL;
   if (m === 'claude-sonnet-4-6') return 'claude-sonnet-5-5';
-  if (m === 'claude-haiku-4-5-20251001') return 'claude-haiku-5-5';
   if (m === 'claude-opus-5') return 'claude-opus-5-5';
   const mm = m.match(/^(claude-(?:haiku|sonnet|opus)-5-5)::/);
   if (mm) return mm[1]; // 舊的 ::low / ::medium / ::off 一律去掉後綴，強度改由設定頁決定
@@ -2417,6 +2418,51 @@ async function fetchGeminiSearchAnswer(query, gKey) {
   }
 }
 
+// 用 DeepSeek 自己的 Search API（POST /v1/tools/search，每 1000 次成功請求 $0.75，沒結果/失敗不收費）。
+// 回傳 {text, error}，格式跟 fetchGeminiSearchAnswer 一致，結果寫進同一個設定頁診斷欄位。
+async function fetchDSSearchAnswer(query, dKey) {
+  if (!dKey) { const err = '沒有設定 DeepSeek API 金鑰'; setLastGeminiDiag(err); return { text: null, error: err }; }
+  if (!query) return { text: null, error: '沒有提供查詢內容' };
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch('https://api.deepseek.com/v1/tools/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dKey}` },
+      // query 限制 1~128 字元，超過會 400，所以先截斷
+      body: JSON.stringify({ query: query.slice(0, 128), count: 6 }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const errBody = await res.text();
+      console.error('DS 搜尋失敗', res.status, errBody);
+      const err = `HTTP ${res.status}：${errBody.slice(0, 200)}`;
+      setLastGeminiDiag('DS 搜尋 ' + err);
+      return { text: null, error: err };
+    }
+    const d = await res.json();
+    const results = (d.results || []).slice(0, 6);
+    if (!results.length) {
+      setLastGeminiDiag('DS 搜尋：沒有找到結果');
+      return { text: null, error: '沒有找到結果' };
+    }
+    const text = results.map((r, i) =>
+      `[${i + 1}] ${r.title || '（無標題）'}${r.date ? '（' + String(r.date).slice(0, 10) + '）' : ''}\n${r.url}\n${r.summary || r.snippet || ''}`
+    ).join('\n\n');
+    setLastGeminiDiag('DS 搜尋成功 ✓（' + new Date().toLocaleTimeString('zh-TW', {hour:'2-digit',minute:'2-digit'}) + '）');
+    return { text, error: null };
+  } catch(e) {
+    if (e.name === 'AbortError') { const err = '查詢逾時（超過 20 秒沒回應）'; setLastGeminiDiag('DS 搜尋 ' + err); return { text: null, error: err }; }
+    console.error('DS 搜尋例外', e);
+    // 瀏覽器端 CORS 被擋時只會看到 "Failed to fetch"，特別標出來方便判斷
+    const err = `連線例外：${e.message}${/failed to fetch|load failed|networkerror/i.test(e.message) ? '（可能是 CORS 被擋，DS 搜尋端點不允許瀏覽器直接呼叫）' : ''}`;
+    setLastGeminiDiag('DS 搜尋 ' + err);
+    return { text: null, error: err };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function fetchGptWebSearchContext(query, oaiKey) {
   if (!oaiKey || !query) return null;
   const controller = new AbortController();
@@ -2527,7 +2573,7 @@ async function executeHealthTool(name, input) {
   const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); // 用台灣時區算今天，不要用 UTC（toISOString 在凌晨 0~8 點會判斷成前一天）
   if (name === 'search_web') {
     if (!input.query) return '沒有提供查詢內容。';
-    const { text: result, error: searchErr } = await fetchGeminiSearchAnswer(input.query, geminiKey);
+    const { text: result, error: searchErr } = await fetchDSSearchAnswer(input.query, dsKey);
     return result || `搜尋失敗：${searchErr || '未知錯誤'}`;
   }
   if (name === 'get_calendar_events') {
