@@ -654,6 +654,54 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
   </div>
 </div>
 
+<!-- 角色頁 -->
+<div id="page-char" class="page" data-page="char">
+  <div class="page-hdr" style="display:flex;justify-content:space-between;align-items:center">
+    <span>角色</span>
+    <span id="char-saved" style="font-size:11px;color:var(--text-dim);font-weight:400">修改會自動儲存</span>
+  </div>
+  <div class="page-body" id="char-page-body">
+    <div class="card" style="max-width:none">
+      <div class="card-title">角色頭像</div>
+      <div class="av-row" style="margin-bottom:0">
+        <div class="av-circle" id="pg-av-btn"><span id="pg-av-ph">🎭</span><img id="pg-av-img" style="display:none"></div>
+        <button class="btn-sm" id="pg-av-upload-btn">更換頭像</button>
+      </div>
+      <input type="file" id="pg-av-file" accept="image/*" style="display:none">
+    </div>
+    <div class="card" style="max-width:none">
+      <div class="card-title">角色名稱</div>
+      <input class="finput" type="text" id="pg-name" placeholder="角色名稱" style="margin-bottom:0">
+    </div>
+    <div class="card" style="max-width:none">
+      <div class="card-title">角色設定</div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;line-height:1.5">角色是誰：身分、個性、外貌、說話方式、過往背景。</div>
+      <textarea class="ftextarea" id="pg-char-setting" style="min-height:160px" placeholder="寫入角色的背景設定…"></textarea>
+    </div>
+    <div class="card" style="max-width:none">
+      <div class="card-title">使用者設定</div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;line-height:1.5">對話對象（你）是誰：身分、背景、跟角色的關係。</div>
+      <textarea class="ftextarea" id="pg-user-setting" style="min-height:160px" placeholder="寫入你的背景設定…"></textarea>
+    </div>
+    <div class="card" style="max-width:none">
+      <div class="card-title">指令</div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;line-height:1.5">每次回覆都必須遵守的規則（最高優先，優先於其他所有內容）。</div>
+      <textarea class="ftextarea" id="pg-inst" style="min-height:160px" placeholder="給 AI 的行為規則…"></textarea>
+    </div>
+    <div class="card" style="max-width:none">
+      <div class="card-title">知識文件</div>
+      <div class="doc-list" id="pg-doc-list"></div>
+      <div class="add-doc-form">
+        <div class="add-doc-row">
+          <input class="finput" type="text" id="pg-new-doc-name" placeholder="文件名稱">
+          <button class="btn-sm" id="pg-add-doc-btn">＋ 新增</button>
+        </div>
+        <textarea class="ftextarea" id="pg-new-doc-content" style="min-height:72px" placeholder="貼入文字內容…"></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 設定頁 -->
 <div id="page-settings" class="page" data-page="settings">
   <div class="page-hdr" style="display:flex;justify-content:space-between;align-items:center">
@@ -735,34 +783,6 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <div style="font-size:11px;margin-top:8px;padding:8px;border-radius:8px;background:var(--surface2)">
         上次 DS Vision 看圖結果：<span id="pg-dsvision-diag" style="font-weight:600">（還沒呼叫過）</span>
       </div>
-    </div>
-    <div class="card" style="max-width:none">
-      <div class="card-title">角色頭像</div>
-      <div class="av-row" style="margin-bottom:0">
-        <div class="av-circle" id="pg-av-btn"><span id="pg-av-ph">🎭</span><img id="pg-av-img" style="display:none"></div>
-        <button class="btn-sm" id="pg-av-upload-btn">更換頭像</button>
-      </div>
-      <input type="file" id="pg-av-file" accept="image/*" style="display:none">
-    </div>
-    <div class="card" style="max-width:none">
-      <div class="card-title">角色名稱</div>
-      <input class="finput" type="text" id="pg-name" placeholder="角色名稱" style="margin-bottom:0">
-    </div>
-    <div class="card" style="max-width:none">
-      <div class="card-title">知識文件</div>
-      <div class="doc-list" id="pg-doc-list"></div>
-      <div class="add-doc-form">
-        <div class="add-doc-row">
-          <input class="finput" type="text" id="pg-new-doc-name" placeholder="文件名稱">
-          <button class="btn-sm" id="pg-add-doc-btn">＋ 新增</button>
-        </div>
-        <textarea class="ftextarea" id="pg-new-doc-content" style="min-height:72px" placeholder="貼入文字內容…"></textarea>
-      </div>
-    </div>
-    <div class="card" style="max-width:none">
-      <div class="card-title">主頁指令</div>
-      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px">用於「主頁」的 RP 對戲模式</div>
-      <textarea class="ftextarea" id="pg-inst" style="min-height:96px" placeholder="給 AI 的行為規則（RP 對戲模式）…"></textarea>
     </div>
     <div class="card" style="max-width:none">
       <div class="card-title">對話壓縮</div>
@@ -910,6 +930,10 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
   <button class="nav-btn active" data-target="home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     <span class="nav-label">主頁</span>
+  </button>
+  <button class="nav-btn" data-target="char">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+    <span class="nav-label">角色</span>
   </button>
   <button class="nav-btn" data-target="settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1199,6 +1223,7 @@ let locInject = false, usageInject = false;
 let proactiveConvIds = [], proactiveState = { lastCheckDate: '', dailyCounts: {} }, proactiveTimer = null;
 let notifications = [], notifEnabled = false, notifLeadMin = 10, notifCheckTimer = null, notifiedIds = new Set();
 let timetable = {}, semStart = '', semEnd = '';
+let charSetting = '', userSetting = '';
 let instTextMsg = '', msgHistory = [], msgArchives = [], msgPendingFiles = [], proactiveMsgEnabled = false, msgModel = 'claude-sonnet-5-5', proactiveHours = 3, proactiveMaxDaily = 3, proactiveStartHour = 9, proactiveEndHour = 21;
 const NOTIF_VIEW_ID = '__notifications__';
 
@@ -1295,6 +1320,8 @@ async function loadState() {
       avatarB64 = s.avatarB64 || '';
       docs = s.docs || [];
       instText = s.instText || '';
+      charSetting = s.charSetting || '';
+      userSetting = s.userSetting || '';
       thinkingEnabled = s.thinkingEnabled || false;
       effortLevel = s.effortLevel || 'medium';
       searchEnabled = s.searchEnabled || false;
@@ -1497,7 +1524,7 @@ async function save() {
     // （例如背景主動訊息、切換思考/搜尋開關等），而 select 當下顯示的還是尚未同步的
     // 預設值，就會把錯誤的 claude-sonnet-4-6 寫回存檔，蓋掉使用者真正選的模型。
     const stateForSave = {
-      apiKey, dsKey, oaiKey, geminiKey, geminiImgPrompt, dsTemperature, charName, avatarB64, docs, instText, thinkingEnabled, effortLevel, searchEnabled,
+      apiKey, dsKey, oaiKey, geminiKey, geminiImgPrompt, dsTemperature, charName, avatarB64, docs, instText, charSetting, userSetting, thinkingEnabled, effortLevel, searchEnabled,
       darkMode, gcalClientId, gcalAndroidClientId, gcalInject, gcalAutoInject, gcalEvents, gcalSnapshotTime,
       fitInject, fitAutoInject, fitData, fitSnapshotTime, fitTrendLastSentDate, periodInject, periodData, proactiveConvIds, proactiveState,
       locInject, usageInject,
@@ -1729,6 +1756,7 @@ function switchPage(target) {
   // 而不是每次都彈回主頁。
   try { localStorage.setItem('rp_last_page', target); } catch(e) {}
   if (target==='settings') fillSettingsPage();
+  if (target==='char') fillCharPage();
   if (target==='home') initHome();
   if (target==='messages') {
     document.getElementById('msg-hdr-name').textContent = charName || '角色';
@@ -4017,11 +4045,35 @@ function fillSettingsPage() {
     const dsDiagEl = document.getElementById('pg-dsvision-diag');
     if (dsDiagEl) dsDiagEl.textContent = localStorage.getItem('rp_last_dsvision_diag') || '（還沒呼叫過）';
   } catch(e) {}
+}
+
+// 角色頁：進入時把目前的值填進欄位
+function fillCharPage() {
   document.getElementById('pg-name').value = charName || '';
+  document.getElementById('pg-char-setting').value = charSetting || '';
+  document.getElementById('pg-user-setting').value = userSetting || '';
   document.getElementById('pg-inst').value = instText || '';
   setAv('pg-av-img','pg-av-ph',avatarB64);
   renderDocs('pg-doc-list');
 }
+let _charSaveTimer = null;
+function charAutoSave() {
+  clearTimeout(_charSaveTimer);
+  _charSaveTimer = setTimeout(() => {
+    save();
+    const el = document.getElementById('char-saved');
+    if (el) { el.textContent = '✓ 已儲存'; setTimeout(() => { el.textContent = '修改會自動儲存'; }, 1500); }
+  }, 600);
+}
+document.getElementById('pg-name').addEventListener('input', e => {
+  charName = e.target.value.trim() || '角色';
+  document.getElementById('hdr-name').textContent = charName;
+  const mh = document.getElementById('msg-hdr-name'); if (mh) mh.textContent = charName;
+  charAutoSave();
+});
+document.getElementById('pg-char-setting').addEventListener('input', e => { charSetting = e.target.value; charAutoSave(); });
+document.getElementById('pg-user-setting').addEventListener('input', e => { userSetting = e.target.value; charAutoSave(); });
+document.getElementById('pg-inst').addEventListener('input', e => { instText = e.target.value.trim(); charAutoSave(); });
 
 // 使用狀況存取權：只有在原生殼（有 AndroidBridge）裡才顯示這排狀態/按鈕，
 // 一般瀏覽器/PWA 完全沒有這個功能，不用顯示誤導使用者。
@@ -4177,8 +4229,6 @@ function doSaveSettings() {
   const dt = dtRaw === '' ? null : parseFloat(dtRaw);
   apiKey = ck; dsKey = dk; geminiKey = gk; geminiImgPrompt = gip || DEFAULT_GEMINI_IMG_PROMPT;
   dsTemperature = (dt !== null && !isNaN(dt) && dt >= 0 && dt <= 2) ? dt : null;
-  charName=document.getElementById('pg-name').value.trim()||'角色';
-  instText=document.getElementById('pg-inst').value.trim();
   // 同步主動訊息的所有 checkbox 狀態
   document.querySelectorAll('.pg-proactive-cb').forEach(cb => {
     const id = cb.dataset.convId;
@@ -4584,7 +4634,9 @@ const VISION_EXTRA_PROMPT = '如果訊息附帶一張圖片以上，逐張仔細
 function buildSystem(model) {
   const parts=[];
   if (instText) parts.push('[指令 — 這是最高優先規則，任何時候都優先於下方的知識文件與對話歷史的語氣、用詞或既有模式]\n'+instText);
-  if (docs.length) { parts.push('[知識文件 — 角色設定與背景資料，僅在不違反上方指令的前提下參考使用]'); docs.forEach(d=>parts.push(`## ${d.name}\n${d.content}`)); }
+  if (charSetting) parts.push('[角色設定 — 你扮演的角色的身分、個性與背景，僅在不違反上方指令的前提下遵循]\n'+charSetting);
+  if (userSetting) parts.push('[使用者設定 — 對話對象（使用者）的背景資料]\n'+userSetting);
+  if (docs.length) { parts.push('[知識文件 — 補充參考資料，僅在不違反上方指令的前提下參考使用]'); docs.forEach(d=>parts.push(`## ${d.name}\n${d.content}`)); }
   if (model && isDeepSeek(model)) {
     parts.push('[回覆篇幅與細節要求]\n'+FLASH_LENGTH_PROMPT);
     if (isDeepSeekVision(model)) parts.push('[圖片觀察要求]\n'+VISION_EXTRA_PROMPT);
