@@ -531,6 +531,22 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 .modal-btns { display: flex; gap: 8px; }
 .modal-cancel { flex: 1; padding: 10px; background: none; border: 1px solid var(--border); color: var(--text-dim); border-radius: 9px; font-size: 13px; cursor: pointer; }
 .modal-confirm { flex: 1; padding: 10px; background: linear-gradient(135deg, var(--accent-dim), var(--accent)); color: #fff; border: none; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+/* 課表 */
+.tt-sem{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin:6px 0 10px}
+.tt-sem input{padding:5px 6px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px}
+.tt-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;-webkit-overflow-scrolling:touch}
+.tt{border-collapse:collapse;min-width:700px;width:100%;table-layout:fixed;font-size:12px}
+.tt th,.tt td{border:1px solid var(--border);padding:0;vertical-align:top}
+.tt thead th{background:var(--surface2);padding:6px 2px;font-weight:600;color:var(--text)}
+.tt .tt-corner,.tt .tt-time{width:74px;position:sticky;left:0;background:var(--surface2);z-index:1}
+.tt .tt-time{padding:6px 2px;text-align:center;font-weight:400;color:var(--text-dim)}
+.tt .tt-time b{display:block;font-size:13px;color:var(--text)}
+.tt .tt-time span{display:block;font-size:10px;line-height:1.3}
+.tt-cell{min-height:54px;padding:4px;white-space:pre-wrap;word-break:break-all;outline:none;line-height:1.35;color:var(--text)}
+.tt-cell.has{background:color-mix(in srgb,var(--accent) 22%,transparent);font-weight:600}
+.tt-cell:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.tt-hint{font-size:11px;color:var(--text-dim);margin-top:6px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
 </head>
@@ -600,7 +616,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 </div>
 
 <!-- 對話頁（訊息模式） -->
-<div id="page-messages" class="page" data-page="messages">
+<div id="page-messages" class="page" data-page="messages" style="display:none !important">
   <div class="chat-header">
     <div class="hdr-av" id="msg-hdr-av"><span id="msg-hdr-av-ph">🎭</span><img id="msg-hdr-av-img" style="display:none"></div>
     <span class="hdr-name" id="msg-hdr-name">角色</span>
@@ -671,26 +687,13 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
           <button class="btn-sm" id="pg-gcal-android-connect-btn" style="margin-left:6px;padding:2px 8px;font-size:11px">連接</button>
         </div>
       </div>
-      <div class="sh-sec" style="margin-top:10px">工具</div>
-      <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;margin-top:4px">
-        <span style="font-size:13px">開放 get_calendar_events</span>
-        <input type="checkbox" id="pg-gcal-inject" style="width:44px;height:24px;cursor:pointer">
-      </label>
-      <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;margin-top:4px">
-        <span style="font-size:13px">開放 get_recent_health</span>
-        <input type="checkbox" id="pg-fit-inject" style="width:44px;height:24px;cursor:pointer">
-      </label>
       <button class="btn-sm" id="pg-gcal-disconnect" style="width:100%;margin-top:8px;display:none">中斷連接</button>
     </div>
     <div class="card" style="max-width:none">
       <div class="card-title">手機工具</div>
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;line-height:1.5">
-        讓角色可以主動查詢這些資料（跟健康資料一樣是模型自己決定要不要查，不是每次都塞）。定位在一般瀏覽器/PWA 也能用；使用情況只有在原生殼（Android App）裡才拿得到資料。
+        讓角色可以主動查詢這些資料（跟健康資料一樣是模型自己決定要不要查，不是每次都塞）。使用情況只有在原生殼（Android App）裡才拿得到資料。
       </div>
-      <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;margin-top:4px">
-        <span style="font-size:13px">開放查詢目前位置</span>
-        <input type="checkbox" id="pg-loc-inject" style="width:44px;height:24px;cursor:pointer">
-      </label>
       <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;margin-top:4px">
         <span style="font-size:13px">開放查詢手機使用情況</span>
         <input type="checkbox" id="pg-usage-inject" style="width:44px;height:24px;cursor:pointer">
@@ -764,7 +767,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
     <div class="card" style="max-width:none">
       <div class="card-title">對話壓縮</div>
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;line-height:1.5">
-        只影響主頁對話（聊天頁是另一套獨立機制）。用 API 回傳的真實 token 用量判斷要不要壓縮，而不是數則數（則數不準，同樣則數可能差好幾倍的實際用量）。達到門檻時，把最前面的訊息壓縮成摘要，永遠保留最新 10 則完整紀錄；封存時圖片內容不會保留（避免本機空間一直增長），只留文字。
+        只影響主頁對話。用 API 回傳的真實 token 用量判斷要不要壓縮，而不是數則數（則數不準，同樣則數可能差好幾倍的實際用量）。達到門檻時，把最前面的訊息壓縮成摘要，永遠保留最新 10 則完整紀錄；封存時圖片內容不會保留（避免本機空間一直增長），只留文字。
       </div>
       <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);margin-bottom:8px">
         <span style="font-size:13px;font-weight:600">觸發壓縮的 token 用量</span>
@@ -779,14 +782,9 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       </div>
     </div>
     <div class="card" style="max-width:none">
-      <div class="card-title">聊天指令</div>
-      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px">用於「聊天」的訊息模式</div>
-      <textarea class="ftextarea" id="pg-inst-msg" style="min-height:96px" placeholder="給 AI 的行為規則（訊息模式）…"></textarea>
-    </div>
-    <div class="card" style="max-width:none">
       <div class="card-title">主動訊息</div>
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:10px;line-height:1.5">
-        在設定的時間範圍內，距離上次互動超過設定的時間時，角色會主動傳訊息。主頁和聊天頁共用每日上限。上次未回覆時暫停，直到你回覆才重新計時。
+        在設定的時間範圍內，距離上次互動超過設定的時間時，角色會主動傳訊息。上次未回覆時暫停，直到你回覆才重新計時。
       </div>
       <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);margin-bottom:8px">
         <span style="font-size:13px;font-weight:600">觸發時間範圍（小時，24小時制）</span>
@@ -823,10 +821,6 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
         <button class="btn-sm" id="pg-battery-btn" style="margin-left:6px;padding:2px 8px;font-size:11px">排除電池優化</button><br>
         <span style="color:var(--text-dim)">（OPPO 等系統對側載 App 背景執行限制很兇，這裡沒排除的話，主動訊息幾乎只會在你打開 App 當下補跑）</span>
       </div>
-      <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 0;border-bottom:1px solid var(--border);margin-bottom:8px">
-        <span style="font-size:13px;font-weight:600">📩 聊天頁（訊息模式）</span>
-        <input type="checkbox" id="pg-proactive-msg" style="width:44px;height:24px;cursor:pointer">
-      </label>
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px">主頁對話：</div>
       <div id="pg-proactive-list"></div>
     </div>
@@ -851,7 +845,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
     <button class="btn-sm" id="cal-refresh-btn" style="display:none">↻ 重新整理</button>
   </div>
   <div class="page-body" id="cal-body">
-    <div id="cal-empty" style="display:flex;align-items:center;justify-content:center;color:var(--text-dim);text-align:center;flex-direction:column;gap:12px;height:100%;padding:20px">
+    <div id="cal-empty" style="display:flex;align-items:center;justify-content:center;color:var(--text-dim);text-align:center;flex-direction:column;gap:12px;padding:30px 20px">
       <div style="font-size:36px;opacity:0.4">📅</div>
       <div style="font-size:14px">還沒連接 Google 行事曆</div>
       <div style="font-size:12px;opacity:0.7;max-width:280px">連接後可以在這裡查看你的行程，並讓 AI 知道你今天有什麼安排</div>
@@ -859,6 +853,14 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
       <div style="font-size:11px;opacity:0.6;margin-top:4px">需先在設定頁填入 OAuth 用戶端 ID</div>
     </div>
     <div id="cal-events" style="display:none"></div>
+    <details class="fit-block" id="tt-details" style="margin-top:14px">
+      <summary class="fit-summary">📚 課表</summary>
+      <div class="fit-body" style="padding:10px 12px 12px">
+        <div class="tt-sem">開學時間：<input type="date" id="tt-sem-start"><span>～</span><input type="date" id="tt-sem-end"></div>
+        <div class="tt-wrap"><table class="tt" id="tt-table"></table></div>
+        <div class="tt-hint">點格子直接輸入課程名稱，空著的不用填，自動儲存。角色可以用工具查詢這份課表。</div>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -866,9 +868,7 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 <div id="page-extra" class="page" data-page="extra">
   <div class="page-hdr">其他</div>
   <div class="page-body">
-    <div class="section-title">聊天紀錄</div>
-    <div id="msg-archives-list"></div>
-    <div class="section-title" style="margin-top:20px">健康</div>
+    <div class="section-title">健康</div>
     <div id="fit-not-connected" style="display:none;color:var(--text-dim);text-align:center;padding:20px;font-size:13px">
       需先在行事曆頁連接 Google 才能顯示健康資料
     </div>
@@ -910,10 +910,6 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
   <button class="nav-btn active" data-target="home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     <span class="nav-label">主頁</span>
-  </button>
-  <button class="nav-btn" data-target="messages">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-    <span class="nav-label">聊天</span>
   </button>
   <button class="nav-btn" data-target="settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1196,12 +1192,13 @@ let pendingFiles = [], isLoading = false, abortCtrl = null, darkMode = false;
 function notifyNativeBusy(busy) {
   try { window.AndroidBridge?.setBusy?.(busy); } catch(e) {}
 }
-let gcalClientId = '', gcalAndroidClientId = '', gcalToken = null, gcalTokenExpiry = 0, gcalInject = false, gcalAutoInject = true, gcalEvents = [], gcalTokenClient = null, gcalSnapshotTime = 0;
-let fitInject = false, fitAutoInject = true, fitData = { sleep: [], weight: [] }, fitSnapshotTime = 0, fitTrendLastSentDate = '';
+let gcalClientId = '', gcalAndroidClientId = '', gcalToken = null, gcalTokenExpiry = 0, gcalInject = true, gcalAutoInject = true, gcalEvents = [], gcalTokenClient = null, gcalSnapshotTime = 0;
+let fitInject = true, fitAutoInject = true, fitData = { sleep: [], weight: [] }, fitSnapshotTime = 0, fitTrendLastSentDate = '';
 let periodInject = false, periodData = { entries: [], cycleLength: 28 };
 let locInject = false, usageInject = false;
 let proactiveConvIds = [], proactiveState = { lastCheckDate: '', dailyCounts: {} }, proactiveTimer = null;
 let notifications = [], notifEnabled = false, notifLeadMin = 10, notifCheckTimer = null, notifiedIds = new Set();
+let timetable = {}, semStart = '', semEnd = '';
 let instTextMsg = '', msgHistory = [], msgArchives = [], msgPendingFiles = [], proactiveMsgEnabled = false, msgModel = 'claude-sonnet-5-5', proactiveHours = 3, proactiveMaxDaily = 3, proactiveStartHour = 9, proactiveEndHour = 21;
 const NOTIF_VIEW_ID = '__notifications__';
 
@@ -1308,7 +1305,7 @@ async function loadState() {
       // 這裡拆成兩個獨立變數。舊資料（沒有 gcalAutoInject 欄位）視為第一次遷移：
       // 把原本的值當成「自動附加」的意願保留下來，工具開放這件事還原成預設開著，不讓查詢功能被誤殺。
       if (typeof s.gcalAutoInject === 'boolean') {
-        gcalInject = !!s.gcalInject;
+        gcalInject = true;
         gcalAutoInject = s.gcalAutoInject;
       } else {
         gcalAutoInject = !!s.gcalInject;
@@ -1317,13 +1314,16 @@ async function loadState() {
       gcalEvents = Array.isArray(s.gcalEvents) ? s.gcalEvents : [];
       gcalSnapshotTime = s.gcalSnapshotTime || 0;
       if (typeof s.fitAutoInject === 'boolean') {
-        fitInject = !!s.fitInject;
+        fitInject = true;
         fitAutoInject = s.fitAutoInject;
       } else {
         fitAutoInject = !!s.fitInject;
         fitInject = true;
       }
-      locInject = !!s.locInject;
+      locInject = false; // 查詢位置功能已移除
+      timetable = (s.timetable && typeof s.timetable === 'object') ? s.timetable : {};
+      semStart = s.semStart || '';
+      semEnd = s.semEnd || '';
       usageInject = !!s.usageInject;
       periodInject = !!s.periodInject;
       fitData = s.fitData || { sleep: [], weight: [] };
@@ -1345,7 +1345,7 @@ async function loadState() {
       instTextMsg = s.instTextMsg || '';
       msgHistory = Array.isArray(s.msgHistory) ? s.msgHistory : [];
       msgArchives = Array.isArray(s.msgArchives) ? s.msgArchives : [];
-      proactiveMsgEnabled = !!s.proactiveMsgEnabled;
+      proactiveMsgEnabled = false; // 聊天頁已移除
       proactiveHours = (typeof s.proactiveHours === 'number' && s.proactiveHours > 0) ? s.proactiveHours : 3;
       proactiveMaxDaily = (typeof s.proactiveMaxDaily === 'number' && s.proactiveMaxDaily > 0) ? s.proactiveMaxDaily : 3;
       proactiveStartHour = (typeof s.proactiveStartHour === 'number') ? s.proactiveStartHour : 9;
@@ -1394,7 +1394,7 @@ async function loadState() {
     // 還原到上次離開時所在的頁面（例如設定頁），而不是每次重新整理/重開都彈回主頁。
     try {
       const lastPage = localStorage.getItem('rp_last_page');
-      if (lastPage && lastPage !== 'home' && document.querySelector(`.page[data-page="${lastPage}"]`)) {
+      if (lastPage && lastPage !== 'home' && lastPage !== 'messages' && document.querySelector(`.page[data-page="${lastPage}"]`)) {
         switchPage(lastPage);
       }
     } catch(e) {}
@@ -1406,7 +1406,7 @@ loadState();
 // scope: 'chat' 代表聊天頁（訊息模式）；'conv' 代表主頁的某個對話（convId 指定是哪一個）。
 window.navigateToProactive = function(scope, convId) {
   if (scope === 'chat') {
-    switchPage('messages');
+    switchPage('home');
   } else if (scope === 'conv') {
     switchPage('home');
     if (convId) {
@@ -1502,7 +1502,7 @@ async function save() {
       fitInject, fitAutoInject, fitData, fitSnapshotTime, fitTrendLastSentDate, periodInject, periodData, proactiveConvIds, proactiveState,
       locInject, usageInject,
       notifications, notifEnabled, notifLeadMin, notifiedIds: Array.from(notifiedIds),
-      instTextMsg, msgHistory, msgArchives, proactiveMsgEnabled, msgModel, proactiveHours, proactiveMaxDaily, proactiveStartHour, proactiveEndHour, compressThreshold, compressTokenThreshold,
+      instTextMsg, msgHistory, msgArchives, timetable, semStart, semEnd, proactiveMsgEnabled, msgModel, proactiveHours, proactiveMaxDaily, proactiveStartHour, proactiveEndHour, compressThreshold, compressTokenThreshold,
       conversations, currentConvId,
       model: document.getElementById('chat-model').value
     };
@@ -1739,8 +1739,9 @@ function switchPage(target) {
     updateMsgSearchBtn();
     renderMsgPage();
   }
-  if (target==='extra') { renderFitPage(); renderMsgArchives(); }
+  if (target==='extra') { renderFitPage(); }
   if (target==='calendar') {
+    renderTimetable();
     // 只顯示快照，不自動登入。要更新請按重新整理
     renderGcalPage();
   }
@@ -1921,13 +1922,18 @@ function renderGcalPage() {
   empty.style.display = 'none';
   list.style.display = 'block';
   refresh.style.display = 'inline-block';
-  if (!gcalEvents.length) {
+  // 行事曆頁只顯示今天起 7 天內（含今天）；資料本身還是抓 30 天，get_calendar_events 工具照樣能查更遠的。
+  const _todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
+  const _endD = new Date(_todayStr + 'T00:00:00'); _endD.setDate(_endD.getDate() + 6);
+  const _endStr = _endD.getFullYear() + '-' + String(_endD.getMonth() + 1).padStart(2, '0') + '-' + String(_endD.getDate()).padStart(2, '0');
+  const weekEvents = gcalEvents.filter(ev => { const k = (ev.start.dateTime || ev.start.date).slice(0, 10); return k >= _todayStr && k <= _endStr; });
+  if (!weekEvents.length) {
     const bannerEmpty = gcalSnapshotTime ? `<div style="text-align:center;font-size:11px;color:var(--text-dim);padding:6px 0 10px;opacity:0.7">上次更新：${new Date(gcalSnapshotTime).toLocaleString('zh-TW', {timeZone:'Asia/Taipei', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false})}</div>` : '';
-    list.innerHTML = bannerEmpty + '<div style="text-align:center;color:var(--text-dim);padding:40px 20px;font-size:13px">未來 30 天沒有行程</div>';
+    list.innerHTML = bannerEmpty + '<div style="text-align:center;color:var(--text-dim);padding:40px 20px;font-size:13px">未來 7 天沒有行程</div>';
     return;
   }
   const groups = {};
-  gcalEvents.forEach(ev => {
+  weekEvents.forEach(ev => {
     const d = ev.start.dateTime || ev.start.date;
     const key = d.slice(0, 10);
     (groups[key] = groups[key] || []).push(ev);
@@ -2027,6 +2033,40 @@ async function fetchFitData() {
     renderFitPage();
   } catch(e) { console.error('fit fetch failed', e); }
 }
+
+// ── 課表 ──
+const TT_DAYS = ['週一','週二','週三','週四','週五','週六','週日'];
+const TT_PERIODS = [['1','08:10','09:00'],['2','09:10','10:00'],['3','10:10','11:00'],['4','11:10','12:00'],['5','12:10','13:00'],['6','13:10','14:00'],['7','14:10','15:00'],['8','15:10','16:00'],['9','16:10','17:00'],['10','17:10','18:00'],['11','18:30','19:20'],['12','19:25','20:15'],['13','20:25','21:15'],['14','21:20','22:10']];
+let _ttTimer = null;
+function saveTimetableSoon() { clearTimeout(_ttTimer); _ttTimer = setTimeout(save, 500); }
+function renderTimetable() {
+  const t = document.getElementById('tt-table');
+  if (!t) return;
+  document.getElementById('tt-sem-start').value = semStart || '';
+  document.getElementById('tt-sem-end').value = semEnd || '';
+  let h = '<thead><tr><th class="tt-corner"></th>' + TT_DAYS.map(d => `<th>${d}</th>`).join('') + '</tr></thead><tbody>';
+  TT_PERIODS.forEach(([n, a, b]) => {
+    h += `<tr><th class="tt-time"><b>${n}</b><span>${a}~${b}</span></th>`;
+    for (let d = 0; d < 7; d++) h += `<td><div class="tt-cell" contenteditable="plaintext-only" data-k="${d}-${n}"></div></td>`;
+    h += '</tr>';
+  });
+  t.innerHTML = h + '</tbody>';
+  t.querySelectorAll('.tt-cell').forEach(c => {
+    const v = timetable[c.dataset.k] || '';
+    c.textContent = v;
+    c.classList.toggle('has', !!v.trim());
+  });
+}
+document.getElementById('tt-table').addEventListener('input', e => {
+  const c = e.target.closest('.tt-cell');
+  if (!c) return;
+  const v = c.textContent.replace(/\u00a0/g, ' ');
+  if (v.trim()) timetable[c.dataset.k] = v; else delete timetable[c.dataset.k];
+  c.classList.toggle('has', !!v.trim());
+  saveTimetableSoon();
+});
+document.getElementById('tt-sem-start').addEventListener('change', e => { semStart = e.target.value; save(); });
+document.getElementById('tt-sem-end').addEventListener('change', e => { semEnd = e.target.value; save(); });
 
 function renderFitPage() {
   const nc = document.getElementById('fit-not-connected');
@@ -2162,10 +2202,66 @@ function _unusedBuildFitContext(conv) {
   return `[健康]\n${parts.join('\n')}\n（如需更完整的健康資訊，可以呼叫 get_recent_health 工具查詢，不需要主動提起也可以）\n[結束]`;
 }
 
+// 課表查詢工具（不用開關，永遠可用）。day 不填 = 今天星期幾就查星期幾。
+const TIMETABLE_TOOL_DESC = '查詢使用者的課表（使用者自己填的每週固定課程）。day 不填時預設查「今天」星期幾的課；想查別天可以填星期（例如「週三」「星期五」）或日期 YYYY-MM-DD，填「全週」則回傳整週課表。';
+const TIMETABLE_TOOL_PROP = { day: { type: 'string', description: '要查哪一天：週一~週日、星期幾、數字 1~7，或 YYYY-MM-DD 日期，或「全週」。不填就是今天。' } };
+function getCalendarTools() {
+  return [..._getCalendarEventTools(), { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, input_schema: { type: 'object', properties: TIMETABLE_TOOL_PROP } }];
+}
+function getCalendarToolsOpenAI() {
+  return [..._getCalendarEventToolsOpenAI(), { type: 'function', function: { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, parameters: { type: 'object', properties: TIMETABLE_TOOL_PROP } } }];
+}
+
+// 實際查課表，回傳給模型的文字。
+function queryTimetable(dayArg) {
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
+  const idxOf = dateStr => (new Date(dateStr + 'T00:00:00').getDay() + 6) % 7; // 週一=0 … 週日=6
+  const arg = String(dayArg || '').trim();
+  let dayIdx = null, dateStr = todayStr, all = false;
+  if (!arg) { dayIdx = idxOf(todayStr); }
+  else if (/^(all|全週|整週|全部|一週|本週)$/i.test(arg)) { all = true; }
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(arg)) { dateStr = arg; dayIdx = idxOf(arg); }
+  else {
+    const m = arg.toLowerCase().match(/[一二三四五六日天]|[1-7]|mon|tue|wed|thu|fri|sat|sun/);
+    const map = { '一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6,'1':0,'2':1,'3':2,'4':3,'5':4,'6':5,'7':6,mon:0,tue:1,wed:2,thu:3,fri:4,sat:5,sun:6 };
+    if (!m) return `看不懂要查哪一天：「${arg}」。請填週一~週日、1~7 或 YYYY-MM-DD，不填就是今天。`;
+    dayIdx = map[m[0]];
+  }
+  const hasAny = Object.keys(timetable).length > 0;
+  const semNote = (semStart || semEnd) ? `學期時間：${semStart || '?'} ～ ${semEnd || '?'}` : '';
+  if (!hasAny) return '使用者還沒有在課表裡填任何課程（這是真實狀況，不可以自己編課程）。';
+  const lines = idx => {
+    const rows = [];
+    let i = 0;
+    while (i < TT_PERIODS.length) {
+      const text = (timetable[`${idx}-${TT_PERIODS[i][0]}`] || '').trim();
+      if (!text) { i++; continue; }
+      let j = i;
+      while (j + 1 < TT_PERIODS.length && (timetable[`${idx}-${TT_PERIODS[j + 1][0]}`] || '').trim() === text) j++;
+      const label = i === j ? `第${TT_PERIODS[i][0]}節` : `第${TT_PERIODS[i][0]}~${TT_PERIODS[j][0]}節`;
+      rows.push(`${label} ${TT_PERIODS[i][1]}~${TT_PERIODS[j][2]}：${text.replace(/\n/g, ' / ')}`);
+      i = j + 1;
+    }
+    return rows;
+  };
+  if (all) {
+    const out = TT_DAYS.map((d, idx) => { const r = lines(idx); return `${d}：` + (r.length ? '\n  ' + r.join('\n  ') : '沒有課'); });
+    return out.join('\n') + (semNote ? '\n' + semNote : '');
+  }
+  const r = lines(dayIdx);
+  let head = `${TT_DAYS[dayIdx]}${arg && /^\d{4}/.test(arg) ? '（' + dateStr + '）' : (!arg ? '（今天 ' + todayStr + '）' : '')}的課表：`;
+  let out = r.length ? head + '\n' + r.join('\n') : head + '這天課表上沒有任何課（使用者沒填就是沒有，不可以自己編）。';
+  if (semNote) {
+    out += '\n' + semNote;
+    if ((semStart && dateStr < semStart) || (semEnd && dateStr > semEnd)) out += `\n注意：${dateStr} 不在學期時間範圍內，這份課表當天可能不適用。`;
+  }
+  return out;
+}
+
 // 供模型自己選擇調用的健康資料工具
 // 行事曆工具：查詢已經抓好的未來 30 天事件（不用另外打 API，直接查本機快取的 gcalEvents）。
 // Claude 用的 tool schema。
-function getCalendarTools() {
+function _getCalendarEventTools() {
   if (!gcalInject) return [];
   return [{
     name: 'get_calendar_events',
@@ -2181,7 +2277,7 @@ function getCalendarTools() {
 }
 
 // 同一個工具的 OpenAI/DeepSeek function calling 格式。
-function getCalendarToolsOpenAI() {
+function _getCalendarEventToolsOpenAI() {
   if (!gcalInject) return [];
   return [{
     type: 'function',
@@ -2212,13 +2308,6 @@ function getHealthTools() {
     tools.push({
       name: 'get_period_status',
       description: '查詢使用者的經期紀錄（最近 5 次開始日期、設定的週期長度、目前是週期第幾天、預測下次開始日期）。這是使用者手動輸入的資料，只有真的需要時才查，不用每次都主動提起。',
-      input_schema: { type: 'object', properties: {} }
-    });
-  }
-  if (locInject) {
-    tools.push({
-      name: 'get_location',
-      description: '查詢使用者「目前所在位置」（經緯度與粗略地點）。使用者可能會拒絕授權，這種情況下查詢會失敗。',
       input_schema: { type: 'object', properties: {} }
     });
   }
@@ -2529,16 +2618,6 @@ function getHealthToolsOpenAI() {
       }
     });
   }
-  if (locInject) {
-    tools.push({
-      type: 'function',
-      function: {
-        name: 'get_location',
-        description: '查詢使用者「目前所在位置」（經緯度與粗略地點）。使用者可能會拒絕授權，這種情況下查詢會失敗。',
-        parameters: { type: 'object', properties: {} }
-      }
-    });
-  }
   if (usageInject) {
     tools.push({
       type: 'function',
@@ -2555,18 +2634,6 @@ function getHealthToolsOpenAI() {
   return tools;
 }
 
-// 用 Promise 包一層 navigator.geolocation（callback 風格）方便 await
-function getBrowserLocation() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error('此環境不支援定位')); return; }
-    navigator.geolocation.getCurrentPosition(
-      pos => resolve(pos.coords),
-      err => reject(err),
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 5 * 60 * 1000 }
-    );
-  });
-}
-
 // 實際執行健康/定位/使用情況工具查詢，回傳給模型的文字內容。input 是模型呼叫工具時附帶的參數（可能是 {}）。
 async function executeHealthTool(name, input) {
   input = input || {};
@@ -2576,6 +2643,7 @@ async function executeHealthTool(name, input) {
     const { text: result, error: searchErr } = await fetchDSSearchAnswer(input.query, dsKey);
     return result || `搜尋失敗：${searchErr || '未知錯誤'}`;
   }
+  if (name === 'get_timetable') return queryTimetable(input.day);
   if (name === 'get_calendar_events') {
     const startD = input.start_date || todayStr;
     const endD = input.end_date || (() => {
@@ -2635,21 +2703,6 @@ async function executeHealthTool(name, input) {
       `距離最近一次開始，今天是週期第 ${cycleDay} 天`,
       `預測下次開始日期：${nextDateStr}（${daysUntilNext >= 0 ? `還有 ${daysUntilNext} 天` : `已經過了 ${-daysUntilNext} 天，可能延遲或已經開始但還沒記錄`}）`
     ].join('\n');
-  }
-  if (name === 'get_location') {
-    try {
-      const coords = await getBrowserLocation();
-      let place = '';
-      try {
-        // 用免費、不需要 API key 的 OSM reverse geocoding 查粗略地名，失敗就只給經緯度
-        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.latitude}&lon=${coords.longitude}&zoom=14`);
-        if (res.ok) { const d = await res.json(); place = d.display_name || ''; }
-      } catch(e) {}
-      const coordStr = `經緯度：${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}（誤差約 ${Math.round(coords.accuracy)} 公尺）`;
-      return place ? `${coordStr}\n粗略地點：${place}` : coordStr;
-    } catch(e) {
-      return '無法取得使用者目前位置（可能拒絕了定位授權，或裝置不支援）。';
-    }
   }
   if (name === 'get_recent_app_usage') {
     if (!(window.AndroidBridge && window.AndroidBridge.getUsageStats)) {
@@ -3925,16 +3978,12 @@ function fillSettingsPage() {
   updateBatteryStatus();
   updateLastBgRun();
   updateLastForegroundRun();
-  document.getElementById('pg-gcal-inject').checked = gcalInject;
   document.getElementById('pg-gcal-disconnect').style.display = gcalToken ? 'block' : 'none';
   document.getElementById('pg-notif-toggle').checked = notifEnabled;
-  document.getElementById('pg-fit-inject').checked = fitInject;
-  document.getElementById('pg-loc-inject').checked = locInject;
   document.getElementById('pg-usage-inject').checked = usageInject;
   document.getElementById('pg-period-inject').checked = periodInject;
   updateUsageAccessRow();
   // 對話頁主動訊息綁定會在下面
-document.getElementById('pg-proactive-msg').checked = proactiveMsgEnabled;
   document.getElementById('pg-proactive-start-hour').value = proactiveStartHour;
   document.getElementById('pg-proactive-end-hour').value = proactiveEndHour;
   document.getElementById('pg-proactive-hours').value = proactiveHours;
@@ -3970,7 +4019,6 @@ document.getElementById('pg-proactive-msg').checked = proactiveMsgEnabled;
   } catch(e) {}
   document.getElementById('pg-name').value = charName || '';
   document.getElementById('pg-inst').value = instText || '';
-  document.getElementById('pg-inst-msg').value = instTextMsg || '';
   setAv('pg-av-img','pg-av-ph',avatarB64);
   renderDocs('pg-doc-list');
 }
@@ -4027,18 +4075,6 @@ document.getElementById('pg-gcal-cid').addEventListener('change', e=>{
   gcalTokenClient = null; // 重置 client
   save();
 });
-document.getElementById('pg-gcal-inject').addEventListener('change', e=>{
-  gcalInject = e.target.checked;
-  save();
-});
-document.getElementById('pg-fit-inject').addEventListener('change', e=>{
-  fitInject = e.target.checked;
-  save();
-});
-document.getElementById('pg-loc-inject').addEventListener('change', e=>{
-  locInject = e.target.checked;
-  save();
-});
 document.getElementById('pg-usage-inject').addEventListener('change', e=>{
   usageInject = e.target.checked;
   save();
@@ -4056,11 +4092,6 @@ document.getElementById('pg-notif-toggle').addEventListener('change', e=>{
   save();
   if (notifEnabled) { requestNotifPermission(); startNotifTimer(); }
   else stopNotifTimer();
-});
-document.getElementById('pg-proactive-msg').addEventListener('change', e=>{
-  proactiveMsgEnabled = e.target.checked;
-  save();
-  if (proactiveMsgEnabled) { requestNotifPermission(); registerBgSync(); }
 });
 document.getElementById('pg-proactive-start-hour').addEventListener('change', e=>{
   const v = parseInt(e.target.value, 10);
@@ -4148,10 +4179,7 @@ function doSaveSettings() {
   dsTemperature = (dt !== null && !isNaN(dt) && dt >= 0 && dt <= 2) ? dt : null;
   charName=document.getElementById('pg-name').value.trim()||'角色';
   instText=document.getElementById('pg-inst').value.trim();
-  instTextMsg=document.getElementById('pg-inst-msg').value.trim();
   // 同步主動訊息的所有 checkbox 狀態
-  const pmEl = document.getElementById('pg-proactive-msg');
-  if (pmEl) proactiveMsgEnabled = pmEl.checked;
   document.querySelectorAll('.pg-proactive-cb').forEach(cb => {
     const id = cb.dataset.convId;
     if (cb.checked && !proactiveConvIds.includes(id)) proactiveConvIds.push(id);
