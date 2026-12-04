@@ -552,7 +552,8 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 .lg-monthbar{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
 .lg-monthbar input{padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;font-family:inherit}
 .lg-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:10px}
-.lg-sum div{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 2px}
+.lg-hint{font-size:11px;color:var(--text-dim);text-align:center;margin:-4px 0 8px}
+.lg-sum div{cursor:pointer;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 2px}
 .lg-sum span{display:block;font-size:11px;color:var(--text-dim)}
 .lg-sum b{display:block;font-size:14px;margin-top:2px;color:var(--text)}
 .lg-tabs{display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:8px}
@@ -565,6 +566,8 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 .lg-pct{font-size:11px;color:var(--text-dim);width:46px;text-align:right}
 .lg-amt{font-weight:600;min-width:64px;text-align:right}
 .lg-arrow{color:var(--text-dim);width:10px}
+.lg-day{display:flex;justify-content:space-between;align-items:baseline;padding:10px 4px 4px;font-size:12px;font-weight:600;color:var(--accent);border-bottom:1px solid var(--border)}
+.lg-dn small{color:var(--text-dim);font-size:11px;margin-left:4px}
 .lg-dd{font-size:12px;color:var(--text-dim);width:42px;flex-shrink:0}
 .lg-empty{text-align:center;color:var(--text-dim);font-size:13px;padding:18px 0}
 .lg-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -1461,6 +1464,9 @@ async function loadState() {
       const lastPage = localStorage.getItem('rp_last_page');
       if (lastPage && lastPage !== 'home' && lastPage !== 'messages' && document.querySelector(`.page[data-page="${lastPage}"]`)) {
         switchPage(lastPage);
+        restoreScrollOnce(lastPage);
+      } else {
+        restoreScrollOnce('home');
       }
     } catch(e) {}
   } catch(e) { console.error('load failed', e); }
@@ -2100,12 +2106,62 @@ async function fetchFitData() {
   } catch(e) { console.error('fit fetch failed', e); }
 }
 
+
+// ── 記住捲動位置 ──
+// 手機把 App 切到背景再回來時，WebView 常會把整個網頁重新載入，捲動位置因此歸零。
+// 這裡把每一頁的捲動位置存起來，重新載入後（只在剛開啟時）還原。
+const SCROLL_KEY = 'rp_scroll_v1';
+let _scrollTimer = null;
+function scrollKeyOf(el) {
+  if (el.id === 'messages') return 'home';
+  if (el.classList && el.classList.contains('page-body')) { const pg = el.closest('.page'); return pg ? pg.dataset.page : null; }
+  return null;
+}
+function saveScrollNow(el) {
+  const key = scrollKeyOf(el);
+  if (!key) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}');
+    all[key] = { top: el.scrollTop, fromBottom: el.scrollHeight - el.clientHeight - el.scrollTop, t: Date.now() };
+    localStorage.setItem(SCROLL_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+let _lastScrollEl = null;
+document.addEventListener('scroll', e => {
+  const el = e.target;
+  if (!el || !el.classList || !scrollKeyOf(el)) return;
+  _lastScrollEl = el;
+  clearTimeout(_scrollTimer);
+  _scrollTimer = setTimeout(() => saveScrollNow(el), 120);
+}, true);
+function flushScroll() { if (_lastScrollEl) saveScrollNow(_lastScrollEl); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushScroll(); });
+window.addEventListener('pagehide', flushScroll);
+function restoreScrollOnce(page) {
+  let rec;
+  try { rec = (JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}'))[page]; } catch (e) { return; }
+  if (!rec || Date.now() - rec.t > 12 * 3600 * 1000) return;
+  const el = page === 'home' ? document.getElementById('messages') : document.querySelector(`.page[data-page="${page}"] .page-body`);
+  if (!el) return;
+  // 主頁預設就會捲到最新訊息；只有離開時是停在中間，才需要還原
+  if (page === 'home' && !(rec.fromBottom > 40)) return;
+  let cancelled = false;
+  const stop = () => { cancelled = true; };
+  ['touchstart', 'wheel', 'mousedown'].forEach(ev => el.addEventListener(ev, stop, { once: true, passive: true }));
+  const apply = () => {
+    if (cancelled) return;
+    el.scrollTop = page === 'home' ? Math.max(0, el.scrollHeight - el.clientHeight - rec.fromBottom) : rec.top;
+  };
+  // 內容是非同步畫出來的，高度會慢慢長出來，所以多試幾次；使用者一碰畫面就停止
+  [0, 150, 400, 900, 1800].forEach(d => setTimeout(apply, d));
+}
+
 // ── 記帳 ──（資料存在獨立的 IndexedDB「rp_ledger_db」，跟聊天資料分開）
 const LG_CATS = {
   expense: [['breakfast','早餐','🍞'],['lunch','午餐','🍜'],['dinner','晚餐','🍴'],['drink','飲品','☕'],['snack','點心','🍪'],['transport','交通','🚌'],['shopping','購物','🛍️'],['fun','娛樂','🎮'],['daily','日用品','🛒'],['medical','醫療','🏥'],['digital','數位','📱'],['other','其他','🔲']],
   income: [['salary','薪水','💰'],['allowance','零用錢','🪙'],['income_other','其他收入','🔲']]
 };
-let ledger = [], lgNames = {};
+let ledger = [], lgNames = {}, lgBack = null; // lgBack：編輯完要回到哪個清單視窗
 const lgToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
 let lgMonth = lgToday().slice(0, 7), lgTab = 'expense', lgForm = null;
 
@@ -2170,7 +2226,14 @@ async function lgSaveNames() { try { await lgTx((rs, ms) => ms.put(lgNames, 'nam
 
 // ── 畫面 ──
 function lgOpen(html) { const m = document.getElementById('lg-modal'); document.getElementById('lg-modal-body').innerHTML = html; m.style.display = 'flex'; }
-function lgClose() { document.getElementById('lg-modal').style.display = 'none'; lgForm = null; }
+function lgClose() { document.getElementById('lg-modal').style.display = 'none'; lgForm = null; lgBack = null; }
+// 編輯/新增完回到原本的清單（分類明細或每日視窗），沒有的話就關掉
+function lgAfterForm() {
+  const b = lgBack; lgForm = null;
+  if (b && b.v === 'detail') lgShowDetail(b.cat);
+  else if (b && b.v === 'days') lgShowDays(b.kind);
+  else lgClose();
+}
 
 function renderLedger() {
   const root = document.getElementById('lg-root');
@@ -2186,17 +2249,42 @@ function renderLedger() {
   }).join('') || `<div class="lg-empty">這個月沒有${lgTab === 'expense' ? '支出' : '收入'}紀錄</div>`;
   root.innerHTML = `
     <div class="lg-monthbar"><button class="btn-sm" data-act="prev">◀</button><input type="month" id="lg-month" value="${lgMonth}"><button class="btn-sm" data-act="next">▶</button></div>
-    <div class="lg-sum"><div><span>支出</span><b>${lgFmt(exp)}</b></div><div><span>收入</span><b>${lgFmt(inc)}</b></div><div><span>結餘</span><b>${lgFmt(inc - exp)}</b></div></div>
+    <div class="lg-sum"><div data-act="days" data-kind="expense"><span>支出</span><b>${lgFmt(exp)}</b></div><div data-act="days" data-kind="income"><span>收入</span><b>${lgFmt(inc)}</b></div><div data-act="days" data-kind="all"><span>結餘</span><b>${lgFmt(inc - exp)}</b></div></div>
+    <div class="lg-hint">點上面的金額，可以看這個月每天的紀錄</div>
     <div class="lg-tabs"><button class="${lgTab === 'expense' ? 'on' : ''}" data-act="tab" data-tab="expense">支出</button><button class="${lgTab === 'income' ? 'on' : ''}" data-act="tab" data-tab="income">收入</button></div>
     <div class="lg-list">${rows}</div>
     <div class="lg-btns"><button class="btn-sm" data-act="add">＋ 新增一筆</button><button class="btn-sm" data-act="rename">分類名稱</button><button class="btn-sm" data-act="manage">資料管理</button></div>`;
 }
 
 function lgShowDetail(cat) {
+  lgBack = { v: 'detail', cat };
   const c = lgCat(cat);
   const list = lgMonthRecs(lgMonth, c.type).filter(r => r.cat === cat).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const rows = list.map(r => `<div class="lg-drow" data-act="edit" data-id="${r.id}"><span class="lg-dd">${r.date.slice(5).replace('-', '/')}</span><span class="lg-dn">${escHtml(r.note || c.name)}</span><span class="lg-amt">${lgFmt(r.amount)}</span></div>`).join('') || '<div class="lg-empty">沒有紀錄</div>';
   lgOpen(`<div class="modal-title">${c.icon} ${escHtml(c.name)}</div><div class="modal-sub">${lgMonth.replace('-', ' 年 ')} 月 · 共 ${lgFmt(lgSum(list))} · ${list.length} 筆（點一筆可編輯）</div><div class="lg-dlist">${rows}</div><div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">關閉</button><button class="modal-confirm" data-act="add" data-cat="${cat}">＋ 新增</button></div>`);
+}
+
+function lgShowDays(kind) {
+  lgBack = { v: 'days', kind };
+  const recs = lgMonthRecs(lgMonth, kind === 'all' ? null : kind);
+  const byDay = {};
+  recs.forEach(r => { (byDay[r.date] = byDay[r.date] || []).push(r); });
+  const wd = ['日', '一', '二', '三', '四', '五', '六'];
+  const net = list => list.reduce((a, r) => a + (r.type === 'expense' ? -r.amount : r.amount), 0);
+  const dayTotal = list => kind === 'all' ? (net(list) >= 0 ? '+' : '-') + lgFmt(Math.abs(net(list))) : lgFmt(lgSum(list));
+  const html = Object.keys(byDay).sort().reverse().map(d => {
+    const list = byDay[d].sort((a, b) => b.id.localeCompare(a.id));
+    const wk = wd[new Date(d + 'T00:00:00').getDay()];
+    const rows = list.map(r => {
+      const c = lgCat(r.cat);
+      const sign = kind === 'all' ? (r.type === 'expense' ? '-' : '+') : '';
+      return `<div class="lg-drow" data-act="edit" data-id="${r.id}"><span class="lg-ic">${c.icon}</span><span class="lg-dn">${escHtml(r.note || c.name)}${r.note ? `<small>${escHtml(c.name)}</small>` : ''}</span><span class="lg-amt">${sign}${lgFmt(r.amount)}</span></div>`;
+    }).join('');
+    return `<div class="lg-day"><span>${d.slice(5).replace('-', '/')} 週${wk}</span><span>${dayTotal(list)}</span></div>${rows}`;
+  }).join('') || '<div class="lg-empty">這個月沒有紀錄</div>';
+  const title = kind === 'expense' ? '每日支出' : kind === 'income' ? '每日收入' : '每日收支';
+  const totalTxt = kind === 'all' ? '結餘 ' + lgFmt(net(recs)) : '共 ' + lgFmt(lgSum(recs));
+  lgOpen(`<div class="modal-title">${title}</div><div class="modal-sub">${lgMonth.replace('-', ' 年 ')} 月 · ${totalTxt} · ${recs.length} 筆 · ${Object.keys(byDay).length} 天有紀錄（點一筆可編輯）</div><div class="lg-dlist" style="max-height:56vh">${html}</div><div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">關閉</button></div>`);
 }
 
 function lgShowForm() {
@@ -2209,7 +2297,7 @@ function lgShowForm() {
     <input class="finput" id="lg-f-note" type="text" placeholder="備註（可不填）" value="${escHtml(f.note || '')}">
     <input class="finput" id="lg-f-date" type="date" value="${f.date}">
     <div class="lg-flash" id="lg-flash"></div>
-    <div class="modal-btns">${isEdit ? '<button class="modal-cancel" data-act="del" style="color:var(--danger);border-color:var(--danger)">刪除</button>' : ''}<button class="modal-cancel" data-act="close">${isEdit ? '取消' : '完成'}</button><button class="modal-confirm" data-act="save">${isEdit ? '儲存' : '新增'}</button></div>`);
+    <div class="modal-btns">${isEdit ? '<button class="modal-cancel" data-act="del" style="color:var(--danger);border-color:var(--danger)">刪除</button>' : ''}<button class="modal-cancel" data-act="formclose">${isEdit ? '取消' : '完成'}</button><button class="modal-confirm" data-act="save">${isEdit ? '儲存' : '新增'}</button></div>`);
 }
 function lgReadForm() {
   const g = id => document.getElementById(id);
@@ -2242,7 +2330,7 @@ async function lgDoSave(stay) {
   await lgPut({ id: f.id || lgUid(), date: f.date, type: f.type, cat: f.cat, note: (f.note || '').trim(), amount: amt });
   lgMonth = f.date.slice(0, 7); lgTab = f.type;
   renderLedger();
-  if (f.id) { lgClose(); return; }
+  if (f.id) { lgAfterForm(); return; }
   // 連續新增：保留日期與分類，清空金額與備註
   lgForm = { id: null, type: f.type, cat: f.cat, amount: '', note: '', date: f.date };
   lgShowForm();
@@ -2255,7 +2343,9 @@ async function lgAct(el) {
   else if (act === 'next') { lgMonth = lgShiftMonth(lgMonth, 1); renderLedger(); }
   else if (act === 'tab') { lgTab = el.dataset.tab; renderLedger(); }
   else if (act === 'cat') lgShowDetail(el.dataset.cat);
+  else if (act === 'days') lgShowDays(el.dataset.kind);
   else if (act === 'add') {
+    if (!el.dataset.cat) lgBack = null;
     const cat = el.dataset.cat || LG_CATS[lgTab][0][0], t = lgCat(cat).type;
     const today = lgToday();
     lgForm = { id: null, type: t, cat, amount: '', note: '', date: today.slice(0, 7) === lgMonth ? today : lgMonth + '-01' };
@@ -2269,14 +2359,15 @@ async function lgAct(el) {
   else if (act === 'type') { lgReadForm(); lgForm.type = el.dataset.type; lgForm.cat = LG_CATS[lgForm.type][0][0]; lgShowForm(); }
   else if (act === 'pickcat') { lgReadForm(); lgForm.cat = el.dataset.cat; lgShowForm(); }
   else if (act === 'save') await lgDoSave();
-  else if (act === 'del') { if (confirm('確定刪除這一筆？')) { await lgDel([lgForm.id]); lgClose(); renderLedger(); } }
+  else if (act === 'del') { if (confirm('確定刪除這一筆？')) { await lgDel([lgForm.id]); renderLedger(); lgAfterForm(); } }
   else if (act === 'close') { lgClose(); }
-  else if (act === 'rename') lgShowRename();
+  else if (act === 'formclose') { lgAfterForm(); renderLedger(); }
+  else if (act === 'rename') { lgBack = null; lgShowRename(); }
   else if (act === 'rename-save') {
     document.querySelectorAll('#lg-modal [data-rn]').forEach(i => { const v = i.value.trim(); if (v) lgNames[i.dataset.rn] = v; else delete lgNames[i.dataset.rn]; });
     await lgSaveNames(); lgClose(); renderLedger();
   }
-  else if (act === 'manage') lgShowManage();
+  else if (act === 'manage') { lgBack = null; lgShowManage(); }
   else if (act === 'clear') {
     const m = el.dataset.m, ids = ledger.filter(r => r.date.slice(0, 7) === m).map(r => r.id);
     if (confirm(`確定清除 ${m} 的 ${ids.length} 筆紀錄？清除後無法復原，建議先匯出備份。`)) { await lgDel(ids); lgShowManage(); renderLedger(); }
