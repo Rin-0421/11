@@ -547,6 +547,36 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 .tt-cell.has{background:color-mix(in srgb,var(--accent) 22%,transparent);font-weight:600}
 .tt-cell:focus{box-shadow:inset 0 0 0 2px var(--accent)}
 .tt-hint{font-size:11px;color:var(--text-dim);margin-top:6px}
+
+/* 記帳 */
+.lg-monthbar{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
+.lg-monthbar input{padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;font-family:inherit}
+.lg-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:10px}
+.lg-sum div{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 2px}
+.lg-sum span{display:block;font-size:11px;color:var(--text-dim)}
+.lg-sum b{display:block;font-size:14px;margin-top:2px;color:var(--text)}
+.lg-tabs{display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:8px}
+.lg-tabs button{flex:1;padding:8px;background:none;border:none;color:var(--text-dim);font-size:13px;font-family:inherit;cursor:pointer}
+.lg-tabs button.on{background:var(--accent);color:#fff;font-weight:600}
+.lg-row,.lg-drow{display:flex;align-items:center;gap:8px;padding:11px 4px;border-bottom:1px solid var(--border);cursor:pointer;font-size:14px}
+.lg-row:last-child,.lg-drow:last-child{border-bottom:none}
+.lg-ic{width:26px;text-align:center;font-size:18px;flex-shrink:0}
+.lg-nm,.lg-dn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-pct{font-size:11px;color:var(--text-dim);width:46px;text-align:right}
+.lg-amt{font-weight:600;min-width:64px;text-align:right}
+.lg-arrow{color:var(--text-dim);width:10px}
+.lg-dd{font-size:12px;color:var(--text-dim);width:42px;flex-shrink:0}
+.lg-empty{text-align:center;color:var(--text-dim);font-size:13px;padding:18px 0}
+.lg-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.lg-dlist{max-height:46vh;overflow-y:auto}
+.lg-sec{font-size:12px;color:var(--text-dim);margin:12px 2px 6px;font-weight:600}
+.lg-rn{display:flex;align-items:center;gap:8px}
+.lg-rn .finput{margin-bottom:6px}
+.lg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.lg-gc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer}
+.lg-gc span{font-size:20px}
+.lg-gc.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent);font-weight:600}
+.lg-flash{min-height:18px;font-size:12px;margin:-2px 2px 8px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
 </head>
@@ -888,6 +918,8 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 <div id="page-extra" class="page" data-page="extra">
   <div class="page-hdr">其他</div>
   <div class="page-body">
+    <div class="section-title">記帳</div>
+    <div class="card" style="max-width:none;margin-bottom:18px"><div id="lg-root"></div></div>
     <div class="section-title">健康</div>
     <div id="fit-not-connected" style="display:none;color:var(--text-dim);text-align:center;padding:20px;font-size:13px">
       需先在行事曆頁連接 Google 才能顯示健康資料
@@ -999,6 +1031,12 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
     <button class="btn-danger" id="clear-btn">清除目前對話紀錄</button>
   </div>
 </div>
+
+<!-- 記帳 Modal -->
+<div id="lg-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:200;align-items:center;justify-content:center;padding:20px">
+  <div class="modal-sheet" style="max-height:88vh;overflow-y:auto"><div id="lg-modal-body"></div></div>
+</div>
+<input type="file" id="lg-import-file" accept=".json,application/json" style="display:none">
 
 <!-- 摘要編輯 Modal -->
 <!-- 編輯訊息 Modal（取代原本單行的瀏覽器 prompt()） -->
@@ -1767,7 +1805,7 @@ function switchPage(target) {
     updateMsgSearchBtn();
     renderMsgPage();
   }
-  if (target==='extra') { renderFitPage(); }
+  if (target==='extra') { renderFitPage(); renderLedger(); }
   if (target==='calendar') {
     renderTimetable();
     // 只顯示快照，不自動登入。要更新請按重新整理
@@ -2062,6 +2100,257 @@ async function fetchFitData() {
   } catch(e) { console.error('fit fetch failed', e); }
 }
 
+// ── 記帳 ──（資料存在獨立的 IndexedDB「rp_ledger_db」，跟聊天資料分開）
+const LG_CATS = {
+  expense: [['breakfast','早餐','🍞'],['lunch','午餐','🍜'],['dinner','晚餐','🍴'],['drink','飲品','☕'],['snack','點心','🍪'],['transport','交通','🚌'],['shopping','購物','🛍️'],['fun','娛樂','🎮'],['daily','日用品','🛒'],['medical','醫療','🏥'],['digital','數位','📱'],['other','其他','🔲']],
+  income: [['salary','薪水','💰'],['allowance','零用錢','🪙'],['income_other','其他收入','🔲']]
+};
+let ledger = [], lgNames = {};
+const lgToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
+let lgMonth = lgToday().slice(0, 7), lgTab = 'expense', lgForm = null;
+
+function lgCat(id) {
+  for (const type of ['expense', 'income']) {
+    const c = LG_CATS[type].find(x => x[0] === id);
+    if (c) return { id, type, name: (lgNames[id] || '').trim() || c[1], defName: c[1], icon: c[2] };
+  }
+  return { id, type: 'expense', name: id, defName: id, icon: '🔲' };
+}
+function lgFmt(n) { return '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function lgUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function lgMonthRecs(m, type) { return ledger.filter(r => r.date.slice(0, 7) === m && (!type || r.type === type)); }
+function lgSum(list) { return list.reduce((a, r) => a + r.amount, 0); }
+function lgShiftMonth(m, d) { const [y, mo] = m.split('-').map(Number); const dt = new Date(y, mo - 1 + d, 1); return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'); }
+
+function lgDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('rp_ledger_db', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('records')) d.createObjectStore('records', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function lgTx(fn) {
+  const db = await lgDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(['records', 'meta'], 'readwrite');
+    fn(tx.objectStore('records'), tx.objectStore('meta'));
+    tx.oncomplete = () => res(true);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  });
+}
+async function ledgerLoad() {
+  try {
+    const db = await lgDb();
+    const tx = db.transaction(['records', 'meta'], 'readonly');
+    const recs = await new Promise((res, rej) => { const q = tx.objectStore('records').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    const names = await new Promise((res, rej) => { const q = tx.objectStore('meta').get('names'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    ledger = recs || []; lgNames = names || {};
+  } catch (e) { console.error('記帳資料讀取失敗', e); }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+}
+const ledgerReady = ledgerLoad();
+
+async function lgPut(rec) {
+  const i = ledger.findIndex(r => r.id === rec.id);
+  if (i >= 0) ledger[i] = rec; else ledger.push(rec);
+  try { await lgTx(rs => rs.put(rec)); } catch (e) { console.error(e); alert('記帳儲存失敗：' + (e && e.message || e)); }
+}
+async function lgDel(ids) {
+  const set = new Set(ids);
+  ledger = ledger.filter(r => !set.has(r.id));
+  try { await lgTx(rs => ids.forEach(id => rs.delete(id))); } catch (e) { console.error(e); alert('刪除失敗：' + (e && e.message || e)); }
+}
+async function lgSaveNames() { try { await lgTx((rs, ms) => ms.put(lgNames, 'names')); } catch (e) { console.error(e); } }
+
+// ── 畫面 ──
+function lgOpen(html) { const m = document.getElementById('lg-modal'); document.getElementById('lg-modal-body').innerHTML = html; m.style.display = 'flex'; }
+function lgClose() { document.getElementById('lg-modal').style.display = 'none'; lgForm = null; }
+
+function renderLedger() {
+  const root = document.getElementById('lg-root');
+  if (!root) return;
+  const exp = lgSum(lgMonthRecs(lgMonth, 'expense')), inc = lgSum(lgMonthRecs(lgMonth, 'income'));
+  const total = lgTab === 'expense' ? exp : inc;
+  const by = {};
+  lgMonthRecs(lgMonth, lgTab).forEach(r => { by[r.cat] = (by[r.cat] || 0) + r.amount; });
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([cat, amt]) => {
+    const c = lgCat(cat);
+    const pct = total ? Math.round(amt / total * 1000) / 10 : 0;
+    return `<div class="lg-row" data-act="cat" data-cat="${cat}"><span class="lg-ic">${c.icon}</span><span class="lg-nm">${escHtml(c.name)}</span><span class="lg-pct">${pct}%</span><span class="lg-amt">${lgFmt(amt)}</span><span class="lg-arrow">›</span></div>`;
+  }).join('') || `<div class="lg-empty">這個月沒有${lgTab === 'expense' ? '支出' : '收入'}紀錄</div>`;
+  root.innerHTML = `
+    <div class="lg-monthbar"><button class="btn-sm" data-act="prev">◀</button><input type="month" id="lg-month" value="${lgMonth}"><button class="btn-sm" data-act="next">▶</button></div>
+    <div class="lg-sum"><div><span>支出</span><b>${lgFmt(exp)}</b></div><div><span>收入</span><b>${lgFmt(inc)}</b></div><div><span>結餘</span><b>${lgFmt(inc - exp)}</b></div></div>
+    <div class="lg-tabs"><button class="${lgTab === 'expense' ? 'on' : ''}" data-act="tab" data-tab="expense">支出</button><button class="${lgTab === 'income' ? 'on' : ''}" data-act="tab" data-tab="income">收入</button></div>
+    <div class="lg-list">${rows}</div>
+    <div class="lg-btns"><button class="btn-sm" data-act="add">＋ 新增一筆</button><button class="btn-sm" data-act="rename">分類名稱</button><button class="btn-sm" data-act="manage">資料管理</button></div>`;
+}
+
+function lgShowDetail(cat) {
+  const c = lgCat(cat);
+  const list = lgMonthRecs(lgMonth, c.type).filter(r => r.cat === cat).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const rows = list.map(r => `<div class="lg-drow" data-act="edit" data-id="${r.id}"><span class="lg-dd">${r.date.slice(5).replace('-', '/')}</span><span class="lg-dn">${escHtml(r.note || c.name)}</span><span class="lg-amt">${lgFmt(r.amount)}</span></div>`).join('') || '<div class="lg-empty">沒有紀錄</div>';
+  lgOpen(`<div class="modal-title">${c.icon} ${escHtml(c.name)}</div><div class="modal-sub">${lgMonth.replace('-', ' 年 ')} 月 · 共 ${lgFmt(lgSum(list))} · ${list.length} 筆（點一筆可編輯）</div><div class="lg-dlist">${rows}</div><div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">關閉</button><button class="modal-confirm" data-act="add" data-cat="${cat}">＋ 新增</button></div>`);
+}
+
+function lgShowForm() {
+  const f = lgForm, isEdit = !!f.id;
+  const grid = LG_CATS[f.type].map(([id]) => { const c = lgCat(id); return `<button type="button" class="lg-gc ${f.cat === id ? 'on' : ''}" data-act="pickcat" data-cat="${id}"><span>${c.icon}</span>${escHtml(c.name)}</button>`; }).join('');
+  lgOpen(`<div class="modal-title">${isEdit ? '編輯紀錄' : '新增紀錄'}</div>
+    <div class="lg-tabs" style="margin:8px 0"><button class="${f.type === 'expense' ? 'on' : ''}" data-act="type" data-type="expense">支出</button><button class="${f.type === 'income' ? 'on' : ''}" data-act="type" data-type="income">收入</button></div>
+    <div class="lg-grid">${grid}</div>
+    <input class="finput" id="lg-f-amt" type="number" inputmode="decimal" step="any" min="0" placeholder="金額" value="${f.amount === '' ? '' : f.amount}">
+    <input class="finput" id="lg-f-note" type="text" placeholder="備註（可不填）" value="${escHtml(f.note || '')}">
+    <input class="finput" id="lg-f-date" type="date" value="${f.date}">
+    <div class="lg-flash" id="lg-flash"></div>
+    <div class="modal-btns">${isEdit ? '<button class="modal-cancel" data-act="del" style="color:var(--danger);border-color:var(--danger)">刪除</button>' : ''}<button class="modal-cancel" data-act="close">${isEdit ? '取消' : '完成'}</button><button class="modal-confirm" data-act="save">${isEdit ? '儲存' : '新增'}</button></div>`);
+}
+function lgReadForm() {
+  const g = id => document.getElementById(id);
+  if (!lgForm || !g('lg-f-amt')) return;
+  lgForm.amount = g('lg-f-amt').value; lgForm.note = g('lg-f-note').value; lgForm.date = g('lg-f-date').value || lgForm.date;
+}
+
+function lgShowRename() {
+  const rows = ['expense', 'income'].map(t => `<div class="lg-sec">${t === 'expense' ? '支出分類' : '收入分類'}</div>` + LG_CATS[t].map(([id]) => { const c = lgCat(id); return `<div class="lg-rn"><span class="lg-ic">${c.icon}</span><input class="finput" data-rn="${id}" type="text" maxlength="12" placeholder="${escHtml(c.defName)}" value="${escHtml(lgNames[id] || '')}"></div>`; }).join('')).join('');
+  lgOpen(`<div class="modal-title">分類名稱</div><div class="modal-sub">改名後，過去的紀錄也會跟著用新名稱。清空欄位會恢復預設名稱。</div><div class="lg-dlist">${rows}</div><div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">取消</button><button class="modal-confirm" data-act="rename-save">儲存</button></div>`);
+}
+
+function lgShowManage() {
+  const months = {};
+  ledger.forEach(r => { const m = r.date.slice(0, 7); (months[m] = months[m] || { n: 0, e: 0, i: 0 }); months[m].n++; if (r.type === 'expense') months[m].e += r.amount; else months[m].i += r.amount; });
+  const rows = Object.keys(months).sort().reverse().map(m => `<div class="lg-drow"><span class="lg-dd" style="width:64px">${m}</span><span class="lg-dn">${months[m].n} 筆 · 支出 ${lgFmt(months[m].e)}</span><button class="btn-sm" data-act="clear" data-m="${m}" style="color:var(--danger);border-color:var(--danger)">清除</button></div>`).join('') || '<div class="lg-empty">還沒有任何紀錄</div>';
+  const kb = Math.max(1, Math.round(new Blob([JSON.stringify(ledger)]).size / 1024));
+  lgOpen(`<div class="modal-title">資料管理</div><div class="modal-sub">共 ${ledger.length} 筆，約佔 ${kb} KB。每個月可以單獨清除。</div><div class="lg-dlist">${rows}</div>
+    <div class="lg-sec">備份</div><div class="lg-btns"><button class="btn-sm" data-act="export">匯出備份</button><button class="btn-sm" data-act="import-merge">匯入（合併）</button><button class="btn-sm" data-act="import-replace">匯入（取代全部）</button></div>
+    <div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">關閉</button></div>`);
+}
+
+let lgImportMode = 'merge';
+async function lgDoSave(stay) {
+  lgReadForm();
+  const f = lgForm;
+  const amt = Math.round(parseFloat(f.amount) * 100) / 100;
+  if (!isFinite(amt) || amt <= 0) { const fl = document.getElementById('lg-flash'); if (fl) { fl.textContent = '請輸入大於 0 的金額'; fl.style.color = 'var(--danger)'; } return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { const fl = document.getElementById('lg-flash'); if (fl) { fl.textContent = '日期格式不對'; fl.style.color = 'var(--danger)'; } return; }
+  await lgPut({ id: f.id || lgUid(), date: f.date, type: f.type, cat: f.cat, note: (f.note || '').trim(), amount: amt });
+  lgMonth = f.date.slice(0, 7); lgTab = f.type;
+  renderLedger();
+  if (f.id) { lgClose(); return; }
+  // 連續新增：保留日期與分類，清空金額與備註
+  lgForm = { id: null, type: f.type, cat: f.cat, amount: '', note: '', date: f.date };
+  lgShowForm();
+  const fl = document.getElementById('lg-flash'); if (fl) { fl.textContent = '✓ 已新增 ' + lgFmt(amt); fl.style.color = 'var(--accent)'; }
+}
+
+async function lgAct(el) {
+  const act = el.dataset.act;
+  if (act === 'prev') { lgMonth = lgShiftMonth(lgMonth, -1); renderLedger(); }
+  else if (act === 'next') { lgMonth = lgShiftMonth(lgMonth, 1); renderLedger(); }
+  else if (act === 'tab') { lgTab = el.dataset.tab; renderLedger(); }
+  else if (act === 'cat') lgShowDetail(el.dataset.cat);
+  else if (act === 'add') {
+    const cat = el.dataset.cat || LG_CATS[lgTab][0][0], t = lgCat(cat).type;
+    const today = lgToday();
+    lgForm = { id: null, type: t, cat, amount: '', note: '', date: today.slice(0, 7) === lgMonth ? today : lgMonth + '-01' };
+    lgShowForm();
+  }
+  else if (act === 'edit') {
+    const r = ledger.find(x => x.id === el.dataset.id); if (!r) return;
+    lgForm = { id: r.id, type: r.type, cat: r.cat, amount: r.amount, note: r.note || '', date: r.date };
+    lgShowForm();
+  }
+  else if (act === 'type') { lgReadForm(); lgForm.type = el.dataset.type; lgForm.cat = LG_CATS[lgForm.type][0][0]; lgShowForm(); }
+  else if (act === 'pickcat') { lgReadForm(); lgForm.cat = el.dataset.cat; lgShowForm(); }
+  else if (act === 'save') await lgDoSave();
+  else if (act === 'del') { if (confirm('確定刪除這一筆？')) { await lgDel([lgForm.id]); lgClose(); renderLedger(); } }
+  else if (act === 'close') { lgClose(); }
+  else if (act === 'rename') lgShowRename();
+  else if (act === 'rename-save') {
+    document.querySelectorAll('#lg-modal [data-rn]').forEach(i => { const v = i.value.trim(); if (v) lgNames[i.dataset.rn] = v; else delete lgNames[i.dataset.rn]; });
+    await lgSaveNames(); lgClose(); renderLedger();
+  }
+  else if (act === 'manage') lgShowManage();
+  else if (act === 'clear') {
+    const m = el.dataset.m, ids = ledger.filter(r => r.date.slice(0, 7) === m).map(r => r.id);
+    if (confirm(`確定清除 ${m} 的 ${ids.length} 筆紀錄？清除後無法復原，建議先匯出備份。`)) { await lgDel(ids); lgShowManage(); renderLedger(); }
+  }
+  else if (act === 'export') {
+    const data = JSON.stringify({ app: 'rp-ledger', version: 1, exportedAt: new Date().toISOString(), names: lgNames, records: ledger }, null, 1);
+    downloadFile('ledger-' + lgToday() + '.json', data, 'application/json');
+  }
+  else if (act === 'import-merge' || act === 'import-replace') {
+    lgImportMode = act === 'import-merge' ? 'merge' : 'replace';
+    const inp = document.getElementById('lg-import-file'); inp.value = ''; inp.click();
+  }
+}
+document.getElementById('lg-root').addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) lgAct(el); });
+document.getElementById('lg-modal').addEventListener('click', e => {
+  if (e.target.id === 'lg-modal') { lgClose(); return; }
+  const el = e.target.closest('[data-act]'); if (el) lgAct(el);
+});
+document.getElementById('lg-root').addEventListener('change', e => { if (e.target.id === 'lg-month' && /^\d{4}-\d{2}$/.test(e.target.value)) { lgMonth = e.target.value; renderLedger(); } });
+document.getElementById('lg-import-file').addEventListener('change', async e => {
+  const file = e.target.files && e.target.files[0]; if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!d || d.app !== 'rp-ledger' || !Array.isArray(d.records)) throw new Error('這不是記帳備份檔');
+    const ok = d.records.filter(r => r && typeof r.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && (r.type === 'expense' || r.type === 'income') && typeof r.cat === 'string' && isFinite(r.amount) && r.amount > 0)
+      .map(r => ({ id: r.id, date: r.date, type: r.type, cat: r.cat, note: String(r.note || ''), amount: Number(r.amount) }));
+    if (lgImportMode === 'replace') {
+      if (!confirm(`取代全部：現有 ${ledger.length} 筆會被刪除，改成備份檔的 ${ok.length} 筆。確定嗎？`)) return;
+      ledger = ok; lgNames = d.names && typeof d.names === 'object' ? d.names : {};
+      await lgTx((rs, ms) => { rs.clear(); ok.forEach(r => rs.put(r)); ms.put(lgNames, 'names'); });
+    } else {
+      const have = new Set(ledger.map(r => r.id)); const add = ok.filter(r => !have.has(r.id));
+      ledger = ledger.concat(add);
+      if (d.names && typeof d.names === 'object') { lgNames = Object.assign({}, d.names, lgNames); }
+      await lgTx((rs, ms) => { add.forEach(r => rs.put(r)); ms.put(lgNames, 'names'); });
+      alert(`已合併：新增 ${add.length} 筆，略過重複 ${ok.length - add.length} 筆`);
+    }
+    renderLedger(); lgShowManage();
+  } catch (err) { alert('匯入失敗：' + (err && err.message || err)); }
+});
+
+// ── 查帳工具（給模型呼叫）──
+const EXPENSE_TOOL_DESC = '查詢使用者的記帳紀錄（使用者自己記的收支）。month 不填預設查「這個月」；category 可以填分類名稱（例如「午餐」）只看那一類，會列出該類每一筆明細；type 預設 expense（支出），填 income 查收入。';
+const EXPENSE_TOOL_PROP = {
+  month: { type: 'string', description: '要查的月份，格式 YYYY-MM，不填就是這個月' },
+  category: { type: 'string', description: '分類名稱，例如 午餐、交通；不填就回傳各分類的總額' },
+  type: { type: 'string', description: 'expense（支出，預設）或 income（收入）' }
+};
+async function queryExpenses(input) {
+  await ledgerReady;
+  input = input || {};
+  const month = /^\d{4}-\d{2}$/.test(String(input.month || '').trim()) ? input.month.trim() : lgToday().slice(0, 7);
+  const type = input.type === 'income' ? 'income' : 'expense';
+  const label = type === 'expense' ? '支出' : '收入';
+  const recs = lgMonthRecs(month, type);
+  if (!ledger.length) return '使用者還沒有記任何帳（這是真實狀況，不可以自己編金額）。';
+  if (!recs.length) return `${month} 沒有${label}紀錄（使用者沒記就是沒有，不可以自己編）。`;
+  const total = lgSum(recs);
+  const other = lgSum(lgMonthRecs(month, type === 'expense' ? 'income' : 'expense'));
+  const head = `${month} ${label}共 ${lgFmt(total)}（${recs.length} 筆）；` + (type === 'expense' ? '同月收入 ' : '同月支出 ') + lgFmt(other);
+  const q = String(input.category || '').trim();
+  if (q) {
+    const cats = [...LG_CATS.expense, ...LG_CATS.income].map(c => lgCat(c[0])).filter(c => c.type === type && (c.name === q || c.defName === q || c.name.includes(q) || q.includes(c.name)));
+    if (!cats.length) return `找不到分類「${q}」。目前${label}分類有：` + LG_CATS[type].map(c => lgCat(c[0]).name).join('、');
+    const ids = new Set(cats.map(c => c.id));
+    const list = recs.filter(r => ids.has(r.cat)).sort((a, b) => a.date.localeCompare(b.date));
+    if (!list.length) return `${month} 的「${cats.map(c => c.name).join('、')}」沒有紀錄（使用者沒記就是沒有）。\n` + head;
+    const lines = list.slice(0, 80).map(r => `${r.date.slice(5).replace('-', '/')} ${r.note || lgCat(r.cat).name} ${lgFmt(r.amount)}`);
+    return head + `\n「${cats.map(c => c.name).join('、')}」小計 ${lgFmt(lgSum(list))}（${list.length} 筆）：\n` + lines.join('\n') + (list.length > 80 ? `\n…還有 ${list.length - 80} 筆` : '');
+  }
+  const by = {}; recs.forEach(r => { by[r.cat] = (by[r.cat] || 0) + r.amount; });
+  return head + '\n各分類：\n' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, a]) => `${lgCat(c).name} ${lgFmt(a)}（${Math.round(a / total * 1000) / 10}%）`).join('\n');
+}
+
 // ── 課表 ──
 const TT_DAYS = ['週一','週二','週三','週四','週五','週六','週日'];
 const TT_PERIODS = [['1','08:10','09:00'],['2','09:10','10:00'],['3','10:10','11:00'],['4','11:10','12:00'],['5','12:10','13:00'],['6','13:10','14:00'],['7','14:10','15:00'],['8','15:10','16:00'],['9','16:10','17:00'],['10','17:10','18:00'],['11','18:30','19:20'],['12','19:25','20:15'],['13','20:25','21:15'],['14','21:20','22:10']];
@@ -2234,10 +2523,10 @@ function _unusedBuildFitContext(conv) {
 const TIMETABLE_TOOL_DESC = '查詢使用者的課表（使用者自己填的每週固定課程）。day 不填時預設查「今天」星期幾的課；想查別天可以填星期（例如「週三」「星期五」）或日期 YYYY-MM-DD，填「全週」則回傳整週課表。';
 const TIMETABLE_TOOL_PROP = { day: { type: 'string', description: '要查哪一天：週一~週日、星期幾、數字 1~7，或 YYYY-MM-DD 日期，或「全週」。不填就是今天。' } };
 function getCalendarTools() {
-  return [..._getCalendarEventTools(), { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, input_schema: { type: 'object', properties: TIMETABLE_TOOL_PROP } }];
+  return [..._getCalendarEventTools(), { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, input_schema: { type: 'object', properties: TIMETABLE_TOOL_PROP } }, { name: 'get_expenses', description: EXPENSE_TOOL_DESC, input_schema: { type: 'object', properties: EXPENSE_TOOL_PROP } }];
 }
 function getCalendarToolsOpenAI() {
-  return [..._getCalendarEventToolsOpenAI(), { type: 'function', function: { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, parameters: { type: 'object', properties: TIMETABLE_TOOL_PROP } } }];
+  return [..._getCalendarEventToolsOpenAI(), { type: 'function', function: { name: 'get_timetable', description: TIMETABLE_TOOL_DESC, parameters: { type: 'object', properties: TIMETABLE_TOOL_PROP } } }, { type: 'function', function: { name: 'get_expenses', description: EXPENSE_TOOL_DESC, parameters: { type: 'object', properties: EXPENSE_TOOL_PROP } } }];
 }
 
 // 實際查課表，回傳給模型的文字。
@@ -2672,6 +2961,7 @@ async function executeHealthTool(name, input) {
     return result || `搜尋失敗：${searchErr || '未知錯誤'}`;
   }
   if (name === 'get_timetable') return queryTimetable(input.day);
+  if (name === 'get_expenses') return await queryExpenses(input);
   if (name === 'get_calendar_events') {
     const startD = input.start_date || todayStr;
     const endD = input.end_date || (() => {
