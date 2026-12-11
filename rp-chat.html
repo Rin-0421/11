@@ -1502,6 +1502,7 @@ async function loadState() {
         restoreScrollOnce('home');
       }
     } catch(e) {}
+    _pageRestored = true; lgRestoreDraft();
   } catch(e) { console.error('load failed', e); }
 }
 loadState();
@@ -2195,6 +2196,7 @@ const LG_CATS = {
   expense: [['breakfast','早餐','🍞'],['lunch','午餐','🍜'],['dinner','晚餐','🍴'],['drink','飲品','☕'],['snack','點心','🍪'],['transport','交通','🚌'],['shopping','購物','🛍️'],['fun','娛樂','🎮'],['daily','日用品','🛒'],['medical','醫療','🏥'],['digital','數位','📱'],['other','其他','🔲']],
   income: [['salary','薪水','💰'],['allowance','零用錢','🪙'],['income_other','其他收入','🔲']]
 };
+const LG_DRAFT_KEY = 'rp_ledger_draft';
 let stTrades = [];
 let ledger = [], lgNames = {}, lgBack = null; // lgBack：編輯完要回到哪個清單視窗
 const lgToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
@@ -2262,8 +2264,8 @@ async function lgDel(ids) {
 async function lgSaveNames() { try { await lgTx((rs, ms) => ms.put(lgNames, 'names')); } catch (e) { console.error(e); } }
 
 // ── 畫面 ──
-function lgOpen(html) { const m = document.getElementById('lg-modal'); document.getElementById('lg-modal-body').innerHTML = html; m.style.display = 'flex'; }
-function lgClose() { document.getElementById('lg-modal').style.display = 'none'; lgForm = null; lgBack = null; }
+function lgOpen(html) { const m = document.getElementById('lg-modal'); document.getElementById('lg-modal-body').innerHTML = html; m.style.display = 'flex'; draftSave(); }
+function lgClose() { document.getElementById('lg-modal').style.display = 'none'; lgForm = null; lgBack = null; stForm = null; try { localStorage.removeItem(LG_DRAFT_KEY); } catch (e) {} }
 // 編輯/新增完回到原本的清單（分類明細或每日視窗），沒有的話就關掉
 function lgAfterForm() {
   const b = lgBack; lgForm = null;
@@ -2618,6 +2620,32 @@ async function queryStocks(input) {
   }
   return out.join('\n');
 }
+
+
+// ── 表單草稿：App 切到背景被系統回收、網頁重新載入後，把填到一半的新增/編輯視窗還原 ──
+function draftSave() {
+  try {
+    if (lgForm && document.getElementById('lg-f-amt')) { lgReadForm(); localStorage.setItem(LG_DRAFT_KEY, JSON.stringify({ k: 'lg', f: lgForm, t: Date.now() })); }
+    else if (stForm && document.getElementById('st-f-code')) { stReadForm(); localStorage.setItem(LG_DRAFT_KEY, JSON.stringify({ k: 'st', f: stForm, t: Date.now() })); }
+    else localStorage.removeItem(LG_DRAFT_KEY);
+  } catch (e) {}
+}
+document.getElementById('lg-modal').addEventListener('input', draftSave);
+document.getElementById('lg-modal').addEventListener('change', draftSave);
+let _lgLoaded = false, _pageRestored = false;
+function lgRestoreDraft() {
+  if (!(_lgLoaded && _pageRestored)) return;
+  try {
+    const d = JSON.parse(localStorage.getItem(LG_DRAFT_KEY) || 'null');
+    if (!d || !d.f || Date.now() - d.t > 12 * 3600 * 1000) return;
+    const act = document.querySelector('.page.active');
+    if (!act || act.dataset.page !== 'ledger') return;
+    if (d.k === 'lg') { lgForm = d.f; lgShowForm(); }
+    else if (d.k === 'st') { stForm = d.f; stShowForm(); }
+  } catch (e) {}
+}
+// 資料是非同步讀進來的：頁面比資料先畫好時會是空的，所以資料到了要重畫一次
+ledgerReady.then(() => { _lgLoaded = true; renderLedger(); renderStocks(); lgRestoreDraft(); });
 
 // ── 查帳工具（給模型呼叫）──
 const EXPENSE_TOOL_DESC = '查詢使用者的記帳紀錄（使用者自己記的收支）。month 不填預設查「這個月」；category 可以填分類名稱（例如「午餐」）只看那一類，會列出該類每一筆明細；type 預設 expense（支出），填 income 查收入。';
