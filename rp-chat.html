@@ -579,6 +579,9 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 .lg-gc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer}
 .lg-gc span{font-size:20px}
 .lg-gc.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent);font-weight:600}
+.lg-sugg{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.lg-chip{padding:4px 10px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer}
+.lg-chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent);font-weight:600}
 .lg-flash{min-height:18px;font-size:12px;margin:-2px 2px 8px}
 .st-row,.st-sum{padding:9px 2px;border-bottom:1px solid var(--border);cursor:pointer}
 .st-sum{cursor:default}
@@ -1166,6 +1169,17 @@ details[open] .thinking-summary::before { transform: rotate(90deg); }
 </div>
 
 <script>
+// 一開始就先把上次所在的那一頁顯示出來（不等資料讀完），避免先閃一下主頁再跳頁
+(function () {
+  try {
+    const lp = localStorage.getItem('rp_last_page');
+    if (!lp || lp === 'messages') return;
+    const pg = document.querySelector('.page[data-page="' + lp + '"]');
+    if (!pg) return;
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p === pg));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.target === lp));
+  } catch (e) {}
+})();
 // ── State ──
 const SK = 'rp_v5';
 // 註冊 Service Worker：Android Chrome 禁止直接用 new Notification()，
@@ -1482,17 +1496,8 @@ async function loadState() {
     initHome();
     renderConvList();
     renderMessages();
-    if (notifEnabled) startNotifTimer();
-    // 一定要先同步背景已經產生的訊息/次數，前景的 startProactiveTimer() 一啟動會立刻檢查一次，
-    // 如果順序反過來，前景會在不知道背景剛發過訊息的情況下，誤判「還沒發過」又重複觸發一次。
-    await syncPendingProactiveFromNative();
-    startProactiveTimer();
-    // 如果原生殼之前已經連過 Google，開啟 App 時自動靜默續期一次 token 並刷新行事曆，
-    // 不用使用者每次都手動按連接／重新整理（Play 服務本身會記住授權，這裡只是主動去問一次）。
-    if (window.AndroidBridge && window.AndroidBridge.isGoogleConnected && window.AndroidBridge.isGoogleConnected()) {
-      ensureGcalTokenNative().then(ok => { if (ok) fetchGcalEvents(); });
-    }
-    // 還原到上次離開時所在的頁面（例如設定頁），而不是每次重新整理/重開都彈回主頁。
+    // 還原到上次離開時所在的頁面。放在這裡（而不是更後面）是因為下面的 await 要跟原生殼溝通，可能要等一下，
+    // 不先還原的話，使用者會先看到主頁、過一會兒才跳到原本那頁，就會有「重新載入」的感覺。
     try {
       const lastPage = localStorage.getItem('rp_last_page');
       if (lastPage && lastPage !== 'home' && lastPage !== 'messages' && document.querySelector(`.page[data-page="${lastPage}"]`)) {
@@ -1503,6 +1508,16 @@ async function loadState() {
       }
     } catch(e) {}
     _pageRestored = true; lgRestoreDraft();
+    if (notifEnabled) startNotifTimer();
+    // 一定要先同步背景已經產生的訊息/次數，前景的 startProactiveTimer() 一啟動會立刻檢查一次，
+    // 如果順序反過來，前景會在不知道背景剛發過訊息的情況下，誤判「還沒發過」又重複觸發一次。
+    await syncPendingProactiveFromNative();
+    startProactiveTimer();
+    // 如果原生殼之前已經連過 Google，開啟 App 時自動靜默續期一次 token 並刷新行事曆，
+    // 不用使用者每次都手動按連接／重新整理（Play 服務本身會記住授權，這裡只是主動去問一次）。
+    if (window.AndroidBridge && window.AndroidBridge.isGoogleConnected && window.AndroidBridge.isGoogleConnected()) {
+      ensureGcalTokenNative().then(ok => { if (ok) fetchGcalEvents(); });
+    }
   } catch(e) { console.error('load failed', e); }
 }
 loadState();
@@ -2198,6 +2213,7 @@ const LG_CATS = {
 };
 const LG_DRAFT_KEY = 'rp_ledger_draft';
 let stTrades = [];
+let lgSuggList = [];
 let ledger = [], lgNames = {}, lgBack = null; // lgBack：編輯完要回到哪個清單視窗
 const lgToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
 let lgMonth = lgToday().slice(0, 7), lgTab = 'expense', lgForm = null;
@@ -2326,14 +2342,23 @@ function lgShowDays(kind) {
   lgOpen(`<div class="modal-title">${title}</div><div class="modal-sub">${lgMonth.replace('-', ' 年 ')} 月 · ${totalTxt} · ${recs.length} 筆 · ${Object.keys(byDay).length} 天有紀錄（點一筆可編輯）</div><div class="lg-dlist" style="max-height:56vh">${html}</div><div class="modal-btns" style="margin-top:12px"><button class="modal-cancel" data-act="close">關閉</button></div>`);
 }
 
+// 這個分類以前填過的備註：最近用過的排前面，最多 10 個；各分類互相獨立
+function lgSuggest(cat) {
+  const m = {};
+  ledger.forEach(r => { if (r.cat === cat && r.note) { const e = m[r.note] = m[r.note] || { n: r.note, c: 0, last: '' }; e.c++; if (r.date > e.last) e.last = r.date; } });
+  return Object.values(m).sort((a, b) => b.last.localeCompare(a.last) || b.c - a.c).slice(0, 10).map(e => e.n);
+}
 function lgShowForm() {
   const f = lgForm, isEdit = !!f.id;
+  lgSuggList = lgSuggest(f.cat);
+  const sugg = lgSuggList.length ? `<div class="lg-sugg">${lgSuggList.map((n, i) => `<button type="button" class="lg-chip ${n === (f.note || '') ? 'on' : ''}" data-act="sugg" data-i="${i}">${escHtml(n)}</button>`).join('')}</div>` : '';
   const grid = LG_CATS[f.type].map(([id]) => { const c = lgCat(id); return `<button type="button" class="lg-gc ${f.cat === id ? 'on' : ''}" data-act="pickcat" data-cat="${id}"><span>${c.icon}</span>${escHtml(c.name)}</button>`; }).join('');
   lgOpen(`<div class="modal-title">${isEdit ? '編輯紀錄' : '新增紀錄'}</div>
     <div class="lg-tabs" style="margin:8px 0"><button class="${f.type === 'expense' ? 'on' : ''}" data-act="type" data-type="expense">支出</button><button class="${f.type === 'income' ? 'on' : ''}" data-act="type" data-type="income">收入</button></div>
     <div class="lg-grid">${grid}</div>
     <input class="finput" id="lg-f-amt" type="number" inputmode="decimal" step="any" min="0" placeholder="金額" value="${f.amount === '' ? '' : f.amount}">
     <input class="finput" id="lg-f-note" type="text" placeholder="備註（可不填）" value="${escHtml(f.note || '')}">
+    ${sugg}
     <input class="finput" id="lg-f-date" type="date" value="${f.date}">
     <div class="lg-flash" id="lg-flash"></div>
     <div class="modal-btns">${isEdit ? '<button class="modal-cancel" data-act="del" style="color:var(--danger);border-color:var(--danger)">刪除</button>' : ''}<button class="modal-cancel" data-act="formclose">${isEdit ? '取消' : '完成'}</button><button class="modal-confirm" data-act="save">${isEdit ? '儲存' : '新增'}</button></div>`);
@@ -2399,6 +2424,7 @@ async function lgAct(el) {
   }
   else if (act === 'type') { lgReadForm(); lgForm.type = el.dataset.type; lgForm.cat = LG_CATS[lgForm.type][0][0]; lgShowForm(); }
   else if (act === 'pickcat') { lgReadForm(); lgForm.cat = el.dataset.cat; lgShowForm(); }
+  else if (act === 'sugg') { lgReadForm(); lgForm.note = lgSuggList[Number(el.dataset.i)] || ''; lgShowForm(); }
   else if (act === 'save') await lgDoSave();
   else if (act === 'del') { if (confirm('確定刪除這一筆？')) { await lgDel([lgForm.id]); renderLedger(); lgAfterForm(); } }
   else if (act === 'close') { lgClose(); }
